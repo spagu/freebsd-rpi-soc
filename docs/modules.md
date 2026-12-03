@@ -119,6 +119,7 @@ The tree already has drivers for both kinds of block: `bcmwd` (`bcm2835_wdog.c`)
 ```sh
 make test        # host tests, any machine with a C compiler
 make coverage    # fails below 98% lines or branches per file
+make kcheck      # _KERNEL branches against a FreeBSD sys/ tree: SYSDIR=/usr/src/sys by default; clang for arm64, gcc as fallback
 make modules     # FreeBSD 15.1 with kernel sources in /usr/src/sys
 ```
 

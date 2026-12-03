@@ -40,6 +40,7 @@ Power domains have no module: nothing in FreeBSD asks for them yet.
 ```sh
 make test        # host tests, any machine with a C compiler and gcov
 make coverage    # fails below 98% lines or branches per file
+make kcheck      # compile the _KERNEL branches against a FreeBSD sys/ tree (SYSDIR=/usr/src/sys by default)
 make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```

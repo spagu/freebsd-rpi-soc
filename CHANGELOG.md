@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `make kcheck`: compiles the kernel-independent files with `-D_KERNEL -nostdinc -ffreestanding` against a FreeBSD `sys/` tree (`SYSDIR=`, default `/usr/src/sys`), so a missing include in a `_KERNEL` branch fails without a board. Uses clang for arm64 when present, else gcc.
 - `driver/common`: board profiles for the Pi 5 (recognised by SMBIOS), Pi 4 and Zero 2 W (recognised by device tree root), plus mapping of SoC blocks by physical address.
 - `rpitemp`: SoC temperature as `hw.rpitemp.temperature` on all three boards. On the Pi 5 it also gives `dev.cpu.0.temperature`. Coefficients come from the board's device tree when present.
 - `rpifreq`: cpufreq(4) driver for the Pi 5 through the VideoCore firmware. It uses the tree's firmware driver, or its own mailbox client when `hw.rpifreq.mailbox=1`. Levels step by `hw.rpifreq.step_mhz`.
