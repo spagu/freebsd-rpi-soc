@@ -10,11 +10,10 @@
  * one call, rpifreqFwCall(), whatever the route.
  *
  * The own client is used only when hw.rpifreq.mailbox=1: the firmware
- * writes its reply to the buffer's bus address, and that this equals
- * the physical address on the Pi 5 is not yet confirmed [U: dma-ranges
- * of the firmware node in the device tree the Pi 5's firmware leaves on
- * the boot partition].  A wrong address would let the firmware write
- * into memory the kernel owns.
+ * writes its reply to the buffer's bus address, which the profile's
+ * mailbox DMA window gives (rpifreq_mbox.c).  A wrong window would let
+ * the firmware write into memory the kernel owns, so the client stays
+ * opt-in until it has run on the board.
  */
 
 #include <sys/param.h>
@@ -126,7 +125,8 @@ rpifreqFwTryFirmware(struct rpifreqFw *fw)
 }
 
 int
-rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase)
+rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase,
+    const struct rpisocDmaWindow *mboxDma)
 {
 	uint32_t hz;
 	int error;
@@ -138,7 +138,7 @@ rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase)
 			    "client needs hw.rpifreq.mailbox=1\n");
 			return (ENXIO);
 		}
-		error = rpifreqMboxOpen(&fw->mbox, mboxBase);
+		error = rpifreqMboxOpen(&fw->mbox, mboxBase, mboxDma);
 		if (error != 0)
 			return (error);
 		fw->route = RPIFREQ_ROUTE_MAILBOX;

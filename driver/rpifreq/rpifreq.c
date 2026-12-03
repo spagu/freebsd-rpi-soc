@@ -130,7 +130,8 @@ rpifreqAttach(device_t dev)
 	if (profile == NULL || profile->mboxBase == 0)
 		return (ENXIO);
 
-	error = rpifreqFwOpen(&sc->fw, dev, profile->mboxBase);
+	error = rpifreqFwOpen(&sc->fw, dev, profile->mboxBase,
+	    &profile->mboxDma);
 	if (error != 0)
 		return (error);
 	rpifreqSysctlSetRoute(rpifreqFwRouteName(&sc->fw));

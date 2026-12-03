@@ -19,6 +19,7 @@
 
 #include "rpifreq_levels.h"
 #include "rpifreq_mbox_hw.h"
+#include "rpisoc_board.h"
 
 enum rpifreqRoute {
 	RPIFREQ_ROUTE_NONE = 0,
@@ -31,7 +32,8 @@ struct rpifreqMbox {
 	struct rpifreqMboxHw	hw;
 	volatile uint32_t	*map;		/* NULL when not mapped */
 	uint64_t		base;
-	uint32_t		*buf;		/* contigmalloc, below 4 GiB */
+	uint32_t		*buf;		/* contigmalloc, in the DMA window */
+	uint32_t		busAddr;	/* buf as the firmware sees it */
 	struct sx		lock;
 	bool			lockInit;
 };
@@ -55,13 +57,15 @@ struct rpifreqSoftc {
 };
 
 /* rpifreq_mbox.c: own mailbox client. */
-int	rpifreqMboxOpen(struct rpifreqMbox *m, uint64_t base);
+int	rpifreqMboxOpen(struct rpifreqMbox *m, uint64_t base,
+	    const struct rpisocDmaWindow *dma);
 void	rpifreqMboxClose(struct rpifreqMbox *m);
 int	rpifreqMboxProperty(struct rpifreqMbox *m, uint32_t tag, uint32_t *val,
 	    uint32_t reqWords, uint32_t valWords, uint32_t respWords);
 
 /* rpifreq_fw.c: route selection and one-tag calls. */
-int	rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase);
+int	rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase,
+	    const struct rpisocDmaWindow *mboxDma);
 void	rpifreqFwClose(struct rpifreqFw *fw);
 const char *rpifreqFwRouteName(const struct rpifreqFw *fw);
 int	rpifreqFwCall(struct rpifreqFw *fw, uint32_t tag, uint32_t *val,
