@@ -9,7 +9,7 @@ All notable changes to this project will be documented in this file.
 - `tools/`: on-board test scripts for phases 0 to 5 (`phase0-recon.sh`, `phase1-temp-vs-fan.sh`, `phase2-freq.sh`, `phase3-rng.sh`, `phase3-wdog.sh`, `phase4-temp-vs-fw.sh`, `phase5-power.sh`), POSIX `sh` and `awk`, each ending in a `RESULT` line and undoing what it did on exit. Host tests with stub commands in `tests/test_tools.sh`, part of `make test`.
 - Manual pages `man/rpitemp.4`, `rpifreq.4`, `rpiwdog.4`, `rpirng.4`, `rpipower.4`; `make man-lint`.
 - `make shellcheck` (`shellcheck -x -s sh tools/*.sh`, `.shellcheckrc` sets the source path); `tools/` is clean, with `disable` directives and a reason where a finding is intended (word splitting in `readNumber`, variables shared between `lib.sh` and the phase scripts, functions passed by name).
-- `make install` and `make uninstall`: modules to `/boot/modules`, pages to `/usr/share/man/man4`, `DESTDIR` honoured. Each module Makefile sets `KMODDIR?= /boot/modules`. Run on the Zero 2 W and the Pi 5 (see Tested).
+- `make install` and `make uninstall`: modules to `/boot/modules`, pages to `/usr/share/man/man4`, `DESTDIR` honoured. Each module Makefile sets `KMODDIR?= /boot/modules`. Run on all three boards (see Tested).
 - `make kcheck`: compiles the kernel-independent files with `-D_KERNEL -nostdinc -ffreestanding` against a FreeBSD `sys/` tree (`SYSDIR=`, default `/usr/src/sys`), so a missing include in a `_KERNEL` branch fails without a board. Uses clang for arm64 when present, else gcc.
 - `driver/common`: board profiles for the Pi 5 (recognised by SMBIOS), Pi 4 and Zero 2 W (recognised by device tree root), plus mapping of SoC blocks by physical address.
 - `rpitemp`: SoC temperature as `hw.rpitemp.temperature` on all three boards. On the Pi 5 it also gives `dev.cpu.0.temperature`. Coefficients come from the board's device tree when present.
@@ -38,6 +38,8 @@ All notable changes to this project will be documented in this file.
 - `rpiwdog` unload no longer disarms a timer it did not arm; it is refused only while its own arm is active.
 - `rpirng` counters start from zero at each load instead of carrying over from an earlier load.
 - `rpiwdog` and `rpitemp` answer `MOD_SHUTDOWN` with 0 instead of `EOPNOTSUPP`.
+- `tools/phase4-temp-vs-fw.sh`: the default tolerance follows `hw.rpitemp.board`, 3.0 °C on the Pi 4 and 1.5 °C elsewhere; `RPISOC_TOLERANCE` overrides it, and the `RESULT` line prints `tolerance=`.
+- Docs: Pi 4 statements moved from unverified to measured; `rpitemp(4)` and `rpipower(4)` caveats updated.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
 ### Tested
@@ -48,7 +50,11 @@ All notable changes to this project will be documented in this file.
   - phase 3: `rpirng` 10 of 10 checks, bytes 0 to 320, no resets; `rpiwdog` 11 of 11, and 2 of 2 resets when `watchdogd` was stopped while armed.
   - install: `make install` gives 5 `.ko` and 5 pages; each module loads and unloads once by name, 5 of 5.
 - Zero 2 W, phase 5 and install: `rpipower` attaches with 9 of 9 domains; 20 of 20 load and unload cycles leave states unchanged; `make install` gives 5 `.ko` and 5 pages, and `rpitemp` and `rpipower` load from `/boot/modules` and unload cleanly. `phase5-power.sh --toggle i2c0` passes 13 of 15 checks: the firmware does not switch that domain, and every restore step passes.
-- Not run: anything on the Pi 4.
+- Pi 4, phases 4 and 5 and install:
+  - phase 4: `rpitemp` attaches on `simple_mfd` after `kldload` and reads the AVS monitor register `0x200` through its syscon; raw 0x106e2 to 0x106e9, bits 16 and 10 set in all 2123 samples. Against the firmware's `dev.cpu.0.temperature`: -1.9 to +2.0 °C, mean +0.03 to +0.07 °C over 1000 samples, 20 of 20 load and unload cycles; under load correlation 0.983 over 1123 samples at 46 to 58 °C. Two back-to-back firmware reads differ by up to 2.5 °C and two `rpitemp` reads by up to 2.4 °C, so the spread is the sensor's. Rerun 10 of 10.
+  - phase 5: `rpipower` attaches with 9 of 9 domains (ids 0 to 8) on `bcm2835_firmware`; states and settle times unchanged over 20 of 20 cycles; the firmware ignores a switch of `i2c0` (`EIO`, state stays off), as on the Zero 2 W. Toggle run 13 of 15, read-only run 7 of 7.
+  - install: all five modules build on 15.1-RELEASE-p7 GENERIC; `make install` gives 5 `.ko`, `linker.hints` and 5 pages; `rpitemp` and `rpipower` load from `/boot/modules` and unload. The Pi 4 and Pi 5 builds of one commit have the same SHA-256.
+- The modules are now installed on all three boards (not autoloaded; no `loader.conf` or `rc.conf` change).
 
 ### Docs
 - [docs/modules.md](docs/modules.md): modules, sysctls, Pi 5 block addresses and their sources.

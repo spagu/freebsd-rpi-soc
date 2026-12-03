@@ -1,6 +1,6 @@
 # Modules
 
-Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. All five modules build and have been loaded: the Pi 5 ran `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` (phases 0 to 3), the Zero 2 W ran `rpitemp` and `rpipower`. Nothing has run on the Pi 4, so every Pi 4 statement below is **[U]** until phases 4 and 5 run there.
+Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. All five modules build and have been loaded: the Pi 5 ran `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` (phases 0 to 3), the Zero 2 W and the Pi 4 ran `rpitemp` and `rpipower` (phases 4 and 5).
 
 ## Layout
 
@@ -24,7 +24,7 @@ Each module compiles the two common files into itself. Kernel-independent code s
 | Board | Recognised by | Blocks reached | Temperature register | Coefficients (slope, offset) |
 | --- | --- | --- | --- | --- |
 | Pi 5 | SMBIOS product `Raspberry Pi 5 Model B` | by physical address | `0x107d542000` + `0x200`, valid bit 16 **[M]** | −550, 450000 **[M]** |
-| Pi 4 | device tree root `raspberrypi,4-model-b` | through the device tree | AVS monitor + `0x200` **[U]**, valid bits 16 or 10 **[U]** | −487, 410040 **[M]** |
+| Pi 4 | device tree root `raspberrypi,4-model-b` | through the device tree | AVS monitor + `0x200` **[M]**, bits 16 and 10 both set in every sample; which is the valid flag is open **[U]** | −487, 410040 **[M]** |
 | Zero 2 W | device tree root `raspberrypi,model-zero-2-w` | through the device tree | thermal block + `0x04` **[M]**, valid bit 10 **[M]** | −538, 412000 **[M]** |
 
 Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbers come from:
@@ -32,7 +32,8 @@ Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbe
 - Pi 5: the fan module reads this register on this board and converts it with these coefficients **[M]** (its `driver/rp1fan_reg.h` **[R]**).
 - Pi 4: the board's own device tree has `/thermal-zones/cpu-thermal` `coefficients` = `fffffe19 000641b8`, that is −487, 410040, and a `brcm,bcm2711-thermal` node under `avs-monitor@7d5d2000` **[M]** (`ofwdump`).
 - Zero 2 W: the board's device tree has `/thermal-zones/cpu-thermal` `coefficients` = `fffffde6 00064960`, that is −538, 412000, and `thermal@7e212000` with `compatible` `brcm,bcm2837-thermal` and `reg` of 8 bytes **[M]** (`ofwdump`). `rpitemp` attached to that node on `simplebus` after `kldload` (the bus probed the new driver again). Reading the node's register at `+0x04` gave raw values 1672 to 1717, all with bit 10 set; with the coefficients above they differ from the firmware's `dev.cpu.0.temperature` by −1.5 to +1.3 °C over 1380 samples (mean +0.1 °C) and both rise together under load (correlation 0.996 over 280 samples, 41 to 63 °C) **[M]**. No FreeBSD source or vendor document in reach names the register layout, so the offset and valid bit rest on this match **[M]**, not on a document.
-- The register offsets and valid bits of the Pi 4 sensor have no source yet **[U]**. Check: phase 4 compares `hw.rpitemp.raw` and `hw.rpitemp.temperature` with the firmware's `dev.cpu.0.temperature` on the Pi 4.
+- Pi 4 sensor, measured **[M]**: `rpitemp` attaches on `simple_mfd` after `kldload` and reads the AVS monitor register `0x200` through its syscon; coefficients −487, 410040 come from the device tree. Raw 0x106e2 to 0x106e9, codes 723 to 747, bits 16 and 10 set in all 2123 samples. Against the firmware's `dev.cpu.0.temperature`: −1.9 to +2.0 °C, mean +0.03 to +0.07 °C over 1000 samples, 20 of 20 load and unload cycles; under load correlation 0.983 over 1123 samples at 46 to 58 °C. Two back-to-back firmware reads differ by up to 2.5 °C and two `rpitemp` reads by up to 2.4 °C, so the spread is the sensor's own. The profile accepts either bit; the same-board read-to-read spread on the Pi 5 is 3.85 °C over 7 codes.
+- [U] Which of bits 16 and 10 is the valid flag on the Pi 4. Check: a sample with only one of them set, for example right after the firmware starts the sensor.
 - `rpitemp` reads the coefficients from the board's device tree itself, so the profile values are only a fallback.
 - Each profile also carries `powerIdMask`, the firmware device ids `rpipower` asks about: `0x1ff` (ids 0 to 8) on the Pi 4 and Zero 2 W, 0 on the Pi 5, where `rpipower` does not attach.
 
@@ -159,7 +160,13 @@ Measured on the Zero 2 W **[M]**:
 - The reported state is the firmware's own record, not whether the block is in use: `i2c1` reads off while BSC1 (`iichb0`) works, and `uart0` and `uart1` read off.
 - On this board the firmware ignores `SET_POWER_STATE` for ids 2 and 4 to 8, 6 of 6 tried: the state stays off and `enable=1` returns `EIO`. Ids 9 and 10 switch. Ids 0, 1 and 3 were not tried. `phase5-power.sh --toggle i2c0` ends 13 of 15: the on-switch and its read-back fail, and every restore step passes.
 
-[U] Which ids exist on the Pi 4 and which `SET_POWER_STATE` the firmware honours there. Check: `phase5-power.sh` and a raw tag probe on the Pi 4.
+Measured on the Pi 4 **[M]**:
+
+- `rpipower` attaches on `bcm2835_firmware` with 9 of 9 domains (ids 0 to 8); states and settle times unchanged over 20 of 20 cycles. `sdcard` and `usb` read 1, the others 0 although `uart0` carries the working console. `settle_us` is 4000 for `uart0` and 1 for the rest.
+- The firmware ignores `SET_POWER_STATE` for `i2c0` (`EIO`, state stays 0), as on the Zero 2 W. `phase5-power.sh --toggle` ran 13 of 15, read-only 7 of 7.
+- The device tree's index is not the firmware id here either: `usb@7e980000` and `xhci@7e9c0000` name index 6, `vec` 7, `csi` 12 and 13, `dsi` 17 and 18, while the firmware's USB is id 3 and its id 6 is I2C2 (`ofwdump`).
+
+[U] Which other ids the Pi 4 firmware switches, and ids above 8 there. Check: `phase5-power.sh --toggle <domain>` with the board's owner present.
 [U] That the firmware leaves the value buffer of an unknown tag untouched, which the `EPROTO` check relies on. The vendor page says only that unknown tags are ignored.
 
 ## Why rpiwdog and rpirng carry their own register code
@@ -194,12 +201,12 @@ POSIX `sh` and `awk` in `tools/`, run as root on the board. Each prints a last l
 | `phase4-temp-vs-fw.sh` | Pi 4, Zero 2 W | `hw.rpitemp` against the firmware's `dev.cpu.0.temperature`, 1000 samples, 20 cycles; on the Pi 4 which valid bit is set |
 | `phase5-power.sh [--toggle DOMAIN]` | Pi 4, Zero 2 W | `rpipower` domains readable and unchanged over 20 load and unload cycles; `--toggle` switches one domain off and on (never `sdcard`) with `RPISOC_OWNER_PRESENT=1` |
 
-Each script has host tests with stub commands. On boards: phases 0 to 3 ran on the Pi 5, phase 4 and phase 5 on the Zero 2 W **[M]**. Phase 4 and phase 5 on the Pi 4 have not run **[U]**.
+Each script has host tests with stub commands. On boards: phases 0 to 3 ran on the Pi 5, phase 4 and phase 5 on the Zero 2 W and the Pi 4 **[M]**. Phase 4 and phase 5 also ran on the Pi 4 **[M]**. `phase4-temp-vs-fw.sh` takes its default tolerance from `hw.rpitemp.board`: 3.0 °C on the Pi 4, 1.5 °C elsewhere; `RPISOC_TOLERANCE` overrides it and `RESULT` prints `tolerance=`.
 
 ### What the build has shown
 
 - All five modules build with the kernel's `-Werror` flags on 15.1-RELEASE-p7 arm64 GENERIC, with only the system's `/usr/src/sys`, on the Pi 4, the Zero 2 W and the Pi 5 **[M]**. The SHA-256 of all five `.ko` is identical on the three boards for one commit **[M]**, and builds that differ only in comments give the same bytes **[M]**.
-- `make install` on the Zero 2 W and the Pi 5: 5 `.ko` and 5 pages **[M]**. On the Zero 2 W `rpitemp` and `rpipower` load from `/boot/modules` and unload cleanly. On the Pi 5 each of the five loads and unloads once by name, 5 of 5; `rpipower` loads and attaches nothing there, by design. The install on the Pi 4 has not run **[U]**.
+- `make install` on all three boards: 5 `.ko`, `linker.hints` and 5 pages **[M]**. On the Zero 2 W and the Pi 4 `rpitemp` and `rpipower` load from `/boot/modules` and unload cleanly. On the Pi 5 each of the five loads and unloads once by name, 5 of 5; `rpipower` loads and attaches nothing there, by design.
 - `nm -u` of each `.ko` lists only kernel symbols **[M]**. `rpifreq` and `rpipower` import `bcm2835_firmware_property`, which GENERIC exports **[M]**.
 - The common files (`rpisoc_board.c`, `rpisoc_detect.c`) are compiled into each module, but their symbols stay local to it: the only global symbols two modules share are the linker set bounds (`__start_set_*`, `__stop_set_*`) that every module has **[M]**. Loading several `rpi*` modules together therefore has no symbol clash to fear; the kernel linker accepts `rpifreq` and `rpitemp` side by side on the Pi 5 **[M]**.
 - Every module that compiles `rpisoc_detect.c` lists `ofw_bus_if.h` in its `SRCS`, because that file includes `dev/ofw/ofw_bus_subr.h`.

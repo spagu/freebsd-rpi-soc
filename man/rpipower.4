@@ -135,8 +135,11 @@ The
 driver was written by
 .An spagu .
 .Sh CAVEATS
-The module has been loaded only on a Zero 2 W; on the Pi 4 its runtime
-behaviour is not verified.
+The module has been loaded and measured on a Zero 2 W and a Pi 4.
+On the Pi 4 the firmware's USB is id 3 and its id 6 is I2C2, while the
+device tree names index 6 for the USB nodes.
+Which other ids the Pi 4 firmware switches, and ids above 8 there, are not
+verified.
 .Pp
 The domain index in the device tree's
 .Li power-domains
@@ -154,7 +157,7 @@ peripheral is in use: on the Zero 2 W it reports
 and
 .Li uart1
 off while those blocks work.
-The firmware tested there ignores a switch of
+The firmware on the Zero 2 W ignores a switch of
 .Li uart1 ,
 .Li i2c0 ,
 .Li i2c1 ,
@@ -164,6 +167,9 @@ and
 .Li ccp2tx :
 the state stays off and the write fails with
 .Er EIO .
+On the Pi 4 the firmware ignores a switch of
+.Li i2c0
+in the same way.
 .Pp
 Switching a domain off stops the peripheral behind it.
 Only the SD card is protected; switching off the console UART, the USB host

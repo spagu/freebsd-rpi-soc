@@ -2,7 +2,7 @@
 
 Goal: the SoC functions listed in [background.md](background.md) available through FreeBSD's own interfaces (`cpufreq(4)`, `watchdog(4)`, `random(4)`, temperature sysctls), from loadable modules on stock GENERIC.
 
-State: all five modules written, host-tested, built on all three boards and loaded on the Pi 5 or the Zero 2 W ([modules.md](modules.md)). Phases 0 to 3 are done on the Pi 5, phase 4 and phase 5 on the Zero 2 W. Open: phase 4 and phase 5 on the Pi 4, and the install on the Pi 4; the board stopped answering during another project's test before its turn here. Every phase has its test script in `tools/`. Of phase 6, the install target and the manual pages are written and `make install` has run on the Zero 2 W and the Pi 5. Tree patches for `bcmwd` and `bcmrng` are in [patches/](../patches/README.md), checked against FreeBSD main as well.
+State: all five modules written, host-tested, built on all three boards and loaded on the board each applies to ([modules.md](modules.md)). Phases 0 to 3 are done on the Pi 5, phase 4 on the Pi 4 and Zero 2 W, phase 5 on the Pi 4 (read-only and one toggle) and the Zero 2 W. Every phase has its test script in `tools/`. Of phase 6, the install target and the manual pages are written and `make install` has run on all three boards. Tree patches for `bcmwd` and `bcmrng` are in [patches/](../patches/README.md), checked against FreeBSD main as well.
 
 ## Constraints set by the project owner
 
@@ -35,8 +35,8 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, with shared
 | 1. Temperature on the Pi 5 (done) | a system sysctl with the SoC temperature, compared with the fan module's reading over 1000 samples, 20 load and unload cycles |
 | 2. CPU frequency on the Pi 5 (done) | `dev.cpu.0.freq` and its levels, `powerd(8)` changing them under load, temperature and a benchmark at each level |
 | 3. Watchdog and RNG on the Pi 5 (done) | `watchdogd(8)` resets a deliberately hung board; the RNG feeds `random(4)` and passes its own health counters |
-| 4. Temperature sensor on the Pi 4 and Zero 2 W (Zero 2 W done, Pi 4 open) | the sensor's value beside the firmware's, 1000 samples |
-| 5. Power domains (Zero 2 W done, Pi 4 open) | `rpipower`: every domain readable, states unchanged over 20 load and unload cycles; one safe domain switched off and on with the owner present |
+| 4. Temperature sensor on the Pi 4 and Zero 2 W (done on both) | the sensor's value beside the firmware's, 1000 samples |
+| 5. Power domains (done on both; Pi 4: read-only and one toggle) | `rpipower`: every domain readable, states unchanged over 20 load and unload cycles; one safe domain switched off and on with the owner present |
 | 6. Release 0.1.0 | install target, manual pages, test table |
 
 ## Working assumptions

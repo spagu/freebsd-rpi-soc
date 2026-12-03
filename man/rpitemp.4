@@ -127,8 +127,8 @@ The
 driver was written by
 .An spagu .
 .Sh CAVEATS
-The driver was loaded and measured on the Raspberry Pi Zero 2 W and the
-Raspberry Pi 5.
+The driver was loaded and measured on the Raspberry Pi Zero 2 W, the
+Raspberry Pi 4 and the Raspberry Pi 5.
 On the Zero 2 W, readings agreed with the firmware's own temperature to
 within about 1.5 degrees Celsius.
 The register offset and valid bit of that board rest on this comparison,
@@ -139,12 +139,19 @@ the two modules' readings differ on average by less than 0.2 degrees;
 single readings move by a few register codes (about 0.55 degrees each)
 from one read to the next.
 .Pp
-On the Pi 4 the register offset and the valid bits (16 or 10) are not
-verified on a board.
+On the Pi 4, readings agreed with the firmware's own temperature to
+within about 2 degrees Celsius over 1000 samples, mean difference below
+0.1 degrees.
+The register offset rests on this comparison.
+Bits 16 and 10 were both set in every sample, so which of them is the
+valid flag is not verified.
 .Pp
-Whether loading the module after boot makes the bus probe the already
-attached
+The sensor's own read-to-read spread is of that size: two back-to-back
+firmware reads on the Pi 4 differ by up to about 2.5 degrees, and on the
+Pi 5 readings spanned 3.85 degrees over 7 codes.
+.Pp
+On the Pi 4 the module attached on
 .Dq simple_mfd
-and
-.Dq simplebus
-children again is not verified on the Pi 4.
+after
+.Xr kldload 8 .
+The bus probed it without a reboot.
