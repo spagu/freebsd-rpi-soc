@@ -43,7 +43,7 @@ make test        # host tests of the C code and the tools/ scripts, any machine 
 make coverage    # fails below 98% lines or branches per file
 make kcheck      # compile the _KERNEL branches against a FreeBSD sys/ tree (SYSDIR=/usr/src/sys by default)
 make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
-make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall
+make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall (reruns kldxref on /boot/modules, KLDXREF= to override)
 make man-lint    # mandoc lint of man/*.4
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```

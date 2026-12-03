@@ -147,6 +147,12 @@
 #                                              p4_both_bits, p4_no_valid_bit
 #   cycles fail                                p4_cycles_fail
 #
+# Makefile install / uninstall (stub module Makefiles and kldxref)
+#   KMODDIR created before the module loop     mk_install_creates_kmoddir
+#   kldxref reruns while other .ko remain      mk_uninstall_keeps_hints_for_others
+#   no .ko left: hints removed                 mk_uninstall_removes_hints_when_empty
+#   kldxref absent: skipped quietly            mk_uninstall_without_kldxref
+#
 # tools/phase5-power.sh
 #   usage (flag, --toggle without domain), env  p5_usage, p5_usage_cycles
 #   not root                                   p5_notroot

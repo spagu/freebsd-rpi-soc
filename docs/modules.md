@@ -151,11 +151,11 @@ make test        # host tests of the C code and of the tools/ scripts, any machi
 make coverage    # fails below 98% lines or branches per file
 make kcheck      # _KERNEL branches against a FreeBSD sys/ tree: SYSDIR=/usr/src/sys by default; clang for arm64, gcc as fallback
 make modules     # FreeBSD 15.1 with kernel sources in /usr/src/sys
-make install     # .ko to $(DESTDIR)/boot/modules, pages to $(DESTDIR)/usr/share/man/man4; `make uninstall` removes them
+make install     # .ko to $(DESTDIR)/boot/modules, pages to $(DESTDIR)/usr/share/man/man4; `make uninstall` removes them and reruns `kldxref` for the modules that remain (the hints file is deleted only when no `.ko` is left)
 make man-lint    # mandoc -T lint -W warning on man/*.4
 ```
 
-On a board: `kldload ./driver/rpitemp/rpitemp.ko`, then `sysctl hw.rpitemp`. Unloading reverses every step of loading. `make install` has not run yet: bsd.kmod.mk needs FreeBSD's make **[U]**.
+On a board: `kldload ./driver/rpitemp/rpitemp.ko`, then `sysctl hw.rpitemp`. Unloading reverses every step of loading. `make install` and `make uninstall` are covered on the host with stub module Makefiles (`tests/tools_cases/makefile_install.sh`); the install through the real bsd.kmod.mk is [M] only for `DESTDIR` staging failing before the fix, the fixed target is **[U]** until run on a board.
 
 ### On-board test scripts
 

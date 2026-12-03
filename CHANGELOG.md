@@ -21,6 +21,10 @@ All notable changes to this project will be documented in this file.
 - `rpitemp` on the Zero 2 W: attaches to `brcm,bcm2837-thermal` on `simplebus` after `kldload`; register `+0x04`, valid bit 10 and the device tree coefficients measured against the firmware's reading (1380 samples, within 1.5 °C); 20 of 20 load and unload cycles.
 - [patches/](patches/README.md): FreeBSD tree patches that put the `bcmwd` and `bcmrng` register code behind small interfaces, with an attachment that needs no device tree (0001, 0002), plus an unverified `brcm,bcm2712-pm` match kept apart (0003, not to be sent). Applied and built on 15.1, not run yet.
 
+### Fixed
+- `make install DESTDIR=...` creates `$(DESTDIR)$(KMODDIR)` first; it failed with `No such file or directory` on a staging tree. Measured on all three boards.
+- `make uninstall` no longer leaves a stale `linker.hints`: it reruns `kldxref` (override with `KLDXREF=`) on the directory while other `.ko` files remain, and deletes the file only when none is left. Without `kldxref` on `PATH` (a Linux host) it skips quietly. Host tests in `tests/tools_cases/makefile_install.sh`; the real `bsd.kmod.mk` install is checked on a board only.
+
 ### Changed
 - `rpiwdog` unload no longer disarms a timer it did not arm; it is refused only while its own arm is active.
 - `rpirng` counters start from zero at each load instead of carrying over from an earlier load.

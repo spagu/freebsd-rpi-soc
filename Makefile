@@ -11,6 +11,8 @@ MODULES =	rpitemp rpifreq rpiwdog rpirng rpipower
 KMODDIR ?=	/boot/modules
 MANDIR ?=	/usr/share/man/man4
 INSTALL ?=	install
+# Rebuilds linker.hints after uninstall; skipped when it is not on PATH.
+KLDXREF ?=	kldxref
 
 help:
 	@echo "make test           host tests: kernel-independent C code and the tools/ scripts"
@@ -36,6 +38,7 @@ modules:
 	cd driver && $(MAKE)
 
 install:
+	$(INSTALL) -d "$(DESTDIR)$(KMODDIR)"
 	for m in $(MODULES); do \
 		(cd driver/$$m && $(MAKE) install DESTDIR="$(DESTDIR)" KMODDIR="$(KMODDIR)") || exit 1; \
 	done
@@ -44,10 +47,20 @@ install:
 		$(INSTALL) -m 444 man/$$p.4 "$(DESTDIR)$(MANDIR)/$$p.4" || exit 1; \
 	done
 
+# linker.hints is shared with the other modules in KMODDIR: rewrite it for
+# the ones that remain, delete it only when no .ko is left.
 uninstall:
 	for m in $(MODULES); do \
 		rm -f "$(DESTDIR)$(KMODDIR)/$$m.ko" "$(DESTDIR)$(MANDIR)/$$m.4"; \
 	done
+	set -- "$(DESTDIR)$(KMODDIR)"/*.ko; \
+	if [ -e "$$1" ]; then \
+		if command -v "$(KLDXREF)" >/dev/null 2>&1; then \
+			"$(KLDXREF)" "$(DESTDIR)$(KMODDIR)"; \
+		fi; \
+	else \
+		rm -f "$(DESTDIR)$(KMODDIR)/linker.hints"; \
+	fi
 
 man-lint:
 	mandoc -T lint -W warning man/*.4
