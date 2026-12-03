@@ -14,7 +14,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Four modules are written: `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng`. The kernel-independent code passes its host tests with 100% line and branch coverage. The kernel-side files have not been compiled yet (that needs a FreeBSD tree), and no module has been loaded on a board, so the table below still shows what stock GENERIC does.
+Four modules are written: `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng`. The kernel-independent code passes its host tests with 100% line and branch coverage. All four build as modules against 15.1-RELEASE-p7 arm64 GENERIC without warnings, and every symbol they import is in that kernel. No module has been loaded on a board yet, so the table below still shows what stock GENERIC does.
 
 | Function | Pi 4 | Zero 2 W | Pi 5 |
 | --- | --- | --- | --- |

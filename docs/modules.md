@@ -1,6 +1,6 @@
 # Modules
 
-Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. The kernel-side files have not been compiled yet and no module has been loaded on any board, so every statement about runtime behaviour below is **[U]** until phase 1 to 4 of the [plan](plan.md) measure it.
+Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. The modules build, but none has been loaded on any board yet, so every statement about runtime behaviour below is **[U]** until phase 1 to 4 of the [plan](plan.md) measure it.
 
 ## Layout
 
@@ -122,3 +122,10 @@ make modules     # FreeBSD 15.1 with kernel sources in /usr/src/sys
 ```
 
 On a board: `kldload ./driver/rpitemp/rpitemp.ko`, then `sysctl hw.rpitemp`. Unloading reverses every step of loading.
+
+### What the build has shown
+
+- All four modules build with the kernel's `-Werror` flags on a Zero 2 W running 15.1-RELEASE-p7 arm64 GENERIC, with only the system's `/usr/src/sys` **[M]**. The Pi 5 runs the same release and kernel configuration; building there as well is **[U]**: compare the SHA-256 of `/boot/kernel/kernel` on both boards, and rebuild on the Pi 5 if they differ.
+- `nm -u` of each `.ko` lists nothing that the kernel's global symbols lack **[M]**. `rpifreq` imports `bcm2835_firmware_property`, which GENERIC exports **[M]**.
+- The common files (`rpisoc_board.c`, `rpisoc_detect.c`) are compiled into each module, but their symbols stay local to it: the only global symbols two modules share are the linker set bounds (`__start_set_*`, `__stop_set_*`) that every module has **[M]**. Loading several `rpi*` modules together therefore has no symbol clash to fear; whether the kernel linker accepts them side by side is still checked in phase 2 **[U]**.
+- Every module that compiles `rpisoc_detect.c` lists `ofw_bus_if.h` in its `SRCS`, because that file includes `dev/ofw/ofw_bus_subr.h`.

@@ -12,7 +12,8 @@
 #define	_RPIFREQ_LEVELS_H_
 
 #ifdef _KERNEL
-#include <sys/types.h>
+#include <sys/param.h>
+#include <sys/stdint.h>
 #else
 #include <stddef.h>
 #include <stdint.h>

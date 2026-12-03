@@ -2,7 +2,7 @@
 
 Goal: the SoC functions listed in [background.md](background.md) available through FreeBSD's own interfaces (`cpufreq(4)`, `watchdog(4)`, `random(4)`, temperature sysctls), from loadable modules on stock GENERIC.
 
-State: modules written and host-tested ([modules.md](modules.md)); no phase has been run on a board.
+State: modules written, host-tested and built against 15.1 arm64 GENERIC ([modules.md](modules.md)); no phase has been run on a board.
 
 ## Constraints set by the project owner
 

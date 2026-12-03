@@ -6,7 +6,9 @@
 
 /* Temperature conversion.  See rpitemp_conv.h. */
 
-#ifndef _KERNEL
+#ifdef _KERNEL
+#include <sys/param.h>
+#else
 #include <stddef.h>
 #endif
 

@@ -28,6 +28,7 @@
 #include <vm/vm.h>
 #include <vm/pmap.h>
 
+#include <machine/bus.h>
 #include <machine/cpufunc.h>
 
 #include "rpifreq_prop.h"

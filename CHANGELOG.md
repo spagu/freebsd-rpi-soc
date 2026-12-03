@@ -12,7 +12,10 @@ All notable changes to this project will be documented in this file.
 - `rpirng`: the Pi 5's RNG200 as a random(4) pure source, with `bcmrng`'s register use and restart after a stall.
 - Register facts come from the FreeBSD tree only. Pi 5 addresses other than the temperature sensor's are marked unverified until read from the firmware's device tree.
 - Host tests for every kernel-independent file (`make test`, `make coverage`, threshold 98% per file; all at 100%).
-- Not yet done: compiling the kernel-side files on FreeBSD and loading any module on a board.
+- All four modules build against 15.1-RELEASE-p7 arm64 GENERIC; `nm -u` finds no symbol missing from the kernel, and the common files stay local to each module. Not yet done: loading any module on a board.
+
+### Fixed
+- Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.
 - [docs/modules.md](docs/modules.md): modules, sysctls, Pi 5 block addresses and their sources.
 - Repository created.
 - [docs/background.md](docs/background.md): which SoC functions FreeBSD 15.1 GENERIC attaches on a Pi 4, a Zero 2 W and a Pi 5, which it does not, and what the kernel sources say about why.

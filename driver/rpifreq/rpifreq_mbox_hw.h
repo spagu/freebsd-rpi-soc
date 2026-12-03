@@ -21,7 +21,7 @@
 #define	_RPIFREQ_MBOX_HW_H_
 
 #ifdef _KERNEL
-#include <sys/types.h>
+#include <sys/param.h>
 #include <sys/errno.h>
 #else
 #include <errno.h>

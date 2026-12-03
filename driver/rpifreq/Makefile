@@ -7,7 +7,7 @@ KMOD=	rpifreq
 SRCS=	rpifreq.c rpifreq_fw.c rpifreq_mbox.c rpifreq_sysctl.c
 SRCS+=	rpifreq_prop.c rpifreq_levels.c rpifreq_mbox_hw.c
 SRCS+=	rpisoc_board.c rpisoc_detect.c
-SRCS+=	device_if.h bus_if.h cpufreq_if.h
+SRCS+=	device_if.h bus_if.h cpufreq_if.h ofw_bus_if.h
 
 CFLAGS+= -I${.CURDIR}/../common
 
