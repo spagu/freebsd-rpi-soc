@@ -2,7 +2,7 @@
 
 Goal: the SoC functions listed in [background.md](background.md) available through FreeBSD's own interfaces (`cpufreq(4)`, `watchdog(4)`, `random(4)`, temperature sysctls), from loadable modules on stock GENERIC.
 
-State: all five modules written and host-tested; four built against 15.1 arm64 GENERIC, `rpipower` not yet built as a module ([modules.md](modules.md)). Phase 4 is done on the Zero 2 W; the Pi 4 half, phases 0 to 3 on the Pi 5 and phase 5 are open. Every phase has its test script in `tools/`. Of phase 6, the install target and the manual pages are written. Tree patches for `bcmwd` and `bcmrng` are in [patches/](../patches/README.md), checked against FreeBSD main as well.
+State: all five modules written, host-tested, built on all three boards and loaded on the Pi 5 or the Zero 2 W ([modules.md](modules.md)). Phases 0 to 3 are done on the Pi 5, phase 4 and phase 5 on the Zero 2 W. Open: phase 4 and phase 5 on the Pi 4, and the install on the Pi 4; the board stopped answering during another project's test before its turn here. Every phase has its test script in `tools/`. Of phase 6, the install target and the manual pages are written and `make install` has run on the Zero 2 W and the Pi 5. Tree patches for `bcmwd` and `bcmrng` are in [patches/](../patches/README.md), checked against FreeBSD main as well.
 
 ## Constraints set by the project owner
 
@@ -31,12 +31,12 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, with shared
 
 | Phase | Result |
 | --- | --- |
-| 0. Reconnaissance | documents only: Pi 5 ACPI tables read (CPU performance objects, any mailbox, watchdog or RNG device), the firmware sources read for the facts marked **[U]**, the `/dev/vcio` question answered |
-| 1. Temperature on the Pi 5 | a system sysctl with the SoC temperature, compared with the fan module's reading over 1000 samples, 20 load and unload cycles |
-| 2. CPU frequency on the Pi 5 | `dev.cpu.0.freq` and its levels, `powerd(8)` changing them under load, temperature and a benchmark at each level |
-| 3. Watchdog and RNG on the Pi 5 | `watchdogd(8)` resets a deliberately hung board; the RNG feeds `random(4)` and passes its own health counters |
-| 4. Temperature sensor on the Pi 4 and Zero 2 W | the sensor's value beside the firmware's, 1000 samples |
-| 5. Power domains | `rpipower`: every domain readable, states unchanged over 20 load and unload cycles; one safe domain switched off and on with the owner present |
+| 0. Reconnaissance (done on the Pi 5) | documents only: Pi 5 ACPI tables read (CPU performance objects, any mailbox, watchdog or RNG device), the firmware sources read for the facts marked **[U]**, the `/dev/vcio` question answered |
+| 1. Temperature on the Pi 5 (done) | a system sysctl with the SoC temperature, compared with the fan module's reading over 1000 samples, 20 load and unload cycles |
+| 2. CPU frequency on the Pi 5 (done) | `dev.cpu.0.freq` and its levels, `powerd(8)` changing them under load, temperature and a benchmark at each level |
+| 3. Watchdog and RNG on the Pi 5 (done) | `watchdogd(8)` resets a deliberately hung board; the RNG feeds `random(4)` and passes its own health counters |
+| 4. Temperature sensor on the Pi 4 and Zero 2 W (Zero 2 W done, Pi 4 open) | the sensor's value beside the firmware's, 1000 samples |
+| 5. Power domains (Zero 2 W done, Pi 4 open) | `rpipower`: every domain readable, states unchanged over 20 load and unload cycles; one safe domain switched off and on with the owner present |
 | 6. Release 0.1.0 | install target, manual pages, test table |
 
 ## Working assumptions
@@ -45,7 +45,7 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, with shared
 | --- | --- | --- |
 | The temperature register read by the fan module is safe to read from a second module | phase 1 runs beside the fan | 1 |
 | The Pi 5 offers a way to change the CPU frequency that a module can reach under ACPI | without it phase 2 has nothing to build on | 0 |
-| The Pi 5's watchdog and RNG are the blocks the existing drivers know | it decides between an attachment and a driver | 0: the firmware's own device tree on the boot partition; `rpiwdog` and `rpirng` follow the tree drivers' layouts until then |
+| The Pi 5's watchdog and RNG are the blocks the existing drivers know | it decides between an attachment and a driver | 0: the firmware's own device tree on the boot partition shows both blocks at the profile's addresses, `brcm,bcm2711-rng200` for the RNG and `brcm,bcm2712-pm` for the PM block; both modules ran on the Pi 5 with the tree drivers' layouts |
 | A module can attach an existing device-tree driver's code to a device it creates itself | otherwise each attachment is a patch for the tree | 0, 3 |
 
 ## Related repositories
@@ -62,6 +62,6 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, with shared
 
 - A repository of its own, apart from the RP1 drivers: different chip, and the Pi 4 and Zero 2 W have no RP1.
 - `rpiwdog` and `rpirng` carry their own register code. The tree's `bcmwd` and `bcmrng` know the blocks, but they attach only from a device tree and keep their code static, so reusing them needs a tree change; that change is a later patch, after which these modules can become attachments.
-- `rpifreq` uses the tree's firmware driver when one is attached; its own mailbox client is off unless `hw.rpifreq.mailbox=1`, until phase 0 confirms the mailbox address and the bus address of its buffer.
-- Register facts in the code come from the FreeBSD tree (`bcm2835_wdog.c`, `bcm2835_rng.c`, `bcm2835_mbox.c`, `bcm2835_firmware.h`). Pi 5 block addresses other than the temperature sensor's are [U] until phase 0 reads them from the firmware's device tree.
+- `rpifreq` uses the tree's firmware driver when one is attached; its own mailbox client is off unless `hw.rpifreq.mailbox=1`, because on the ACPI-booted Pi 5 no firmware device attaches. Phase 0 confirmed the mailbox address and the bus mapping (`0xc0000000` plus the physical address).
+- Register facts in the code come from the FreeBSD tree (`bcm2835_wdog.c`, `bcm2835_rng.c`, `bcm2835_mbox.c`, `bcm2835_firmware.h`). Pi 5 block addresses were read from the firmware's device tree in phase 0 and match.
 - Power domains: the module is written now, on the owner's decision, although nothing in FreeBSD consumes power domains yet. It offers them through sysctl, with switching off by default.

@@ -13,7 +13,7 @@ patch -p1    < 0001-bcm2835-wdog-export-register-code.patch
 |-------|---------|-------|
 | `0001-bcm2835-wdog-export-register-code.patch` | `bcm2835_wdog.c`, `bcm2835_wdog.h` | ready for review |
 | `0002-bcm2835-rng-export-register-code.patch` | `bcm2835_rng.c`, new `bcm2835_rng.h` | ready for review |
-| `0003-bcm2835-wdog-bcm2712-pm-unverified.patch` | `bcm2835_wdog.c`, one line | **not to be sent**: the fact behind it is **[U]** |
+| `0003-bcm2835-wdog-bcm2712-pm-unverified.patch` | `bcm2835_wdog.c`, one line | **not to be sent**: partly checked, see below |
 
 The three apply to the FreeBSD 15.1 tree alone and in order 0001, 0002, 0003, without offset or fuzz **[M]**.
 
@@ -29,16 +29,24 @@ The device tree attachment is unchanged in what it writes to the hardware **[R]*
 
 Three changes to the existing driver come with it, each named in the patch description: the sysctls get their own context so that they are removed before the softc goes; detach drains the callout before stopping the block; and a failed resource allocation no longer calls detach, which touched registers through a NULL resource **[R]** (`bcm2835_rng.c`, attach and detach of 15.1).
 
-## 0003: `brcm,bcm2712-pm` in bcmwd (unverified)
+## 0003: `brcm,bcm2712-pm` in bcmwd (partly checked)
 
-One line in the compat table: `brcm,bcm2712-pm` with the BCM2835 PM layout. Kept apart from 0001 because both the compatible string and the claim that the BCM2712's PM block has the BCM2835 layout are **[U]**: the FreeBSD tree outside `contrib/` does not name the BCM2712 PM block **[R]**, and the Pi 5 addresses are **[U]** in [docs/modules.md](../docs/modules.md). It would also matter only for a device tree boot; the Pi 5 boots FreeBSD through ACPI **[M]**. Check, in order: the PM node in the device tree the Pi 5 firmware leaves on the boot partition (`dtc -I dtb -O dts`); the RSTC and WDOG registers read on the Pi 5 against the same reads on a Pi 4; an armed timer that runs out and resets the board. Send it only when all three hold. The patch description repeats this.
+One line in the compat table: `brcm,bcm2712-pm` with the BCM2835 PM layout. Kept apart from 0001 because the claim that the BCM2712's PM block has the BCM2835 layout is not fully checked, and the FreeBSD tree outside `contrib/` does not name the block **[R]**. It would also matter only for a device tree boot; the Pi 5 boots FreeBSD through ACPI **[M]**.
+
+State: partly checked.
+
+1. Done: the firmware's device tree has the PM node with `brcm,bcm2712-pm` as its only compatible and `reg` of `0x308` bytes at `0x10_7d200000` **[M]**.
+2. Partly done: with the BCM2835 offsets `rpiwdog` armed the timer and the board reset, 2 of 2 **[M]**. No comparison with the same reads on a Pi 4 and no read of the countdown **[U]**. Check: RSTC and WDOG read on both boards; read WDOG while armed.
+3. Not done: a device tree boot with the patch **[U]**. Check: boot the Pi 5 from a device tree with the patch and see `bcmwd` attach.
+
+Still not to be sent. The patch description repeats the open points.
 
 ## Verification
 
 - Applied with `patch -p1 -C` and then `patch -p1` to copies of the three files of the 15.1 tree, alone and in series; the result matches the files that were built **[M]**. The same with BSD `patch(1)` on a Pi 4 against copies of its 15.1 sources **[M]**.
 - Built, never loaded: the patched `bcm2835_wdog.c` and `bcm2835_rng.c` with a small consumer that calls every exported function, as a throwaway kernel module against the 15.1 sources on a Pi 4, for aarch64, for armv7, and for aarch64 with `BCM2835_RNG_DEBUG_REGISTERS`, with the kernel's `-Werror`: no warnings **[M]**. The unpatched files build the same way with no warnings **[M]**.
 - 0001 and 0002 apply to FreeBSD main with `patch -p1`, alone and in series, without offset or fuzz; the three files they touch are the same in main as in 15.1 **[M]**. Added lines stay within 80 columns **[M]**.
-- Not run on any board: the register sequences are moved, not changed, but the attachment without a device tree and the new detach paths are **[U]** until a module uses them on a board.
+- Not run on any board with the patches applied: the register sequences are moved, not changed, but the attachment without a device tree and the new detach paths are **[U]** until a module uses them on a board.
 
 ## What changes in the modules once 0001 and 0002 are in the tree
 

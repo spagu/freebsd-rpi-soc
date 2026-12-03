@@ -5,38 +5,52 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- `rpipower`: power domains of the Pi 4 and Zero 2 W (`raspberrypi,bcm2835-power`) through the firmware's `GET_POWER_STATE`, `SET_POWER_STATE` and `GET_TIMING` tags, as `dev.rpipower.0.domain.<name>.{id,state,enable,settle_us}`. Switching needs the loader tunable `hw.rpipower.allow_control=1`; the SD card domain is never switched off; unload puts back the domains the module switched. Board profiles gain `powerIdMask`. Host tests at 100%; not yet built as a module or loaded.
+- `rpipower`: power domains of the Pi 4 and Zero 2 W (`raspberrypi,bcm2835-power`) through the firmware's `GET_POWER_STATE`, `SET_POWER_STATE` and `GET_TIMING` tags, as `dev.rpipower.0.domain.<name>.{id,state,enable,settle_us}`. Switching needs the loader tunable `hw.rpipower.allow_control=1`; the SD card domain is never switched off; unload puts back the domains the module switched. Board profiles gain `powerIdMask`. Host tests at 100%; run on the Zero 2 W (see Tested).
 - `tools/`: on-board test scripts for phases 0 to 5 (`phase0-recon.sh`, `phase1-temp-vs-fan.sh`, `phase2-freq.sh`, `phase3-rng.sh`, `phase3-wdog.sh`, `phase4-temp-vs-fw.sh`, `phase5-power.sh`), POSIX `sh` and `awk`, each ending in a `RESULT` line and undoing what it did on exit. Host tests with stub commands in `tests/test_tools.sh`, part of `make test`.
 - Manual pages `man/rpitemp.4`, `rpifreq.4`, `rpiwdog.4`, `rpirng.4`, `rpipower.4`; `make man-lint`.
 - `make shellcheck` (`shellcheck -x -s sh tools/*.sh`, `.shellcheckrc` sets the source path); `tools/` is clean, with `disable` directives and a reason where a finding is intended (word splitting in `readNumber`, variables shared between `lib.sh` and the phase scripts, functions passed by name).
-- `make install` and `make uninstall`: modules to `/boot/modules`, pages to `/usr/share/man/man4`, `DESTDIR` honoured. Each module Makefile sets `KMODDIR?= /boot/modules`. Not yet run on FreeBSD.
+- `make install` and `make uninstall`: modules to `/boot/modules`, pages to `/usr/share/man/man4`, `DESTDIR` honoured. Each module Makefile sets `KMODDIR?= /boot/modules`. Run on the Zero 2 W and the Pi 5 (see Tested).
 - `make kcheck`: compiles the kernel-independent files with `-D_KERNEL -nostdinc -ffreestanding` against a FreeBSD `sys/` tree (`SYSDIR=`, default `/usr/src/sys`), so a missing include in a `_KERNEL` branch fails without a board. Uses clang for arm64 when present, else gcc.
 - `driver/common`: board profiles for the Pi 5 (recognised by SMBIOS), Pi 4 and Zero 2 W (recognised by device tree root), plus mapping of SoC blocks by physical address.
 - `rpitemp`: SoC temperature as `hw.rpitemp.temperature` on all three boards. On the Pi 5 it also gives `dev.cpu.0.temperature`. Coefficients come from the board's device tree when present.
 - `rpifreq`: cpufreq(4) driver for the Pi 5 through the VideoCore firmware. It uses the tree's firmware driver, or its own mailbox client when `hw.rpifreq.mailbox=1`. Levels step by `hw.rpifreq.step_mhz`.
 - `rpiwdog`: watchdog(9) for the Pi 5 power-management block, 1 ms to 15.99 s.
 - `rpirng`: the Pi 5's RNG200 as a random(4) pure source, with `bcmrng`'s register use and restart after a stall.
-- Register facts come from the FreeBSD tree only. Pi 5 addresses other than the temperature sensor's are marked unverified until read from the firmware's device tree.
+- Register facts come from the FreeBSD tree. Pi 5 block addresses were read from the firmware's device tree and match the profile.
 - Host tests for every kernel-independent file (`make test`, `make coverage`, threshold 98% per file; all at 100%).
-- All four modules build against 15.1-RELEASE-p7 arm64 GENERIC; `nm -u` finds no symbol missing from the kernel, and the common files stay local to each module. Not yet done: loading any module on a board.
+- All five modules build against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`; `nm -u` finds no symbol missing from the kernel (`rpipower` imports `bcm2835_firmware_property`), and the common files stay local to each module. The five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit; builds that differ only in comments give the same bytes.
 - `rpitemp` on the Zero 2 W: attaches to `brcm,bcm2837-thermal` on `simplebus` after `kldload`; register `+0x04`, valid bit 10 and the device tree coefficients measured against the firmware's reading (1380 samples, within 1.5 °C); 20 of 20 load and unload cycles.
-- [patches/](patches/README.md): FreeBSD tree patches that put the `bcmwd` and `bcmrng` register code behind small interfaces, with an attachment that needs no device tree (0001, 0002), plus an unverified `brcm,bcm2712-pm` match kept apart (0003, not to be sent). Applied and built on 15.1, not run yet.
+- [patches/](patches/README.md): FreeBSD tree patches that put the `bcmwd` and `bcmrng` register code behind small interfaces, with an attachment that needs no device tree (0001, 0002), plus a `brcm,bcm2712-pm` match kept apart (0003, partly checked, not to be sent). Applied and built on 15.1, not run yet.
 
 ### Fixed
 - `make install DESTDIR=...` creates `$(DESTDIR)$(KMODDIR)` first; it failed with `No such file or directory` on a staging tree. Measured on all three boards.
 - `make uninstall` no longer leaves a stale `linker.hints`: it reruns `kldxref` (override with `KLDXREF=`) on the directory while other `.ko` files remain, and deletes the file only when none is left. Without `kldxref` on `PATH` (a Linux host) it skips quietly. Host tests in `tests/tools_cases/makefile_install.sh`; the real `bsd.kmod.mk` install is checked on a board only.
+- `rpifreq` on the Pi 5: its own mailbox client now allocates the buffer in the profile's `mboxDma` window (below 1 GiB) and passes the bus address `0xc0000000` plus the physical address, the mapping the device tree's `dma-ranges` gives. Before, it passed the physical address. The exchanges now succeed.
+- `tools/phase3-wdog.sh`: `watchdogd`'s pid file option on 15.1 is `-I`; `-P` is refused.
+- `rpifreq` sent `SET_CLOCK_RATE` with three words; it now sends the two-word body of the tree's `bcm2835_firmware.h`, on both routes.
+- `rpirng`: the FIFO word count no longer wraps for a byte count near `UINT_MAX`.
+- `rpiwdog`: a local variable shadowed the kernel's global `ticks`.
+- Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.
 
 ### Changed
+- `tools/phase1-temp-vs-fan.sh`: default tolerance 4.0 °C. Back-to-back reads at steady load spread over 7 codes (3.85 °C), so 1.5 °C was below what the sensor itself shows.
+- `rpipower` comments and manual page: the device tree's power-domain index is not the firmware device id, and the firmware ignores some switch requests.
 - `rpiwdog` unload no longer disarms a timer it did not arm; it is refused only while its own arm is active.
 - `rpirng` counters start from zero at each load instead of carrying over from an earlier load.
 - `rpiwdog` and `rpitemp` answer `MOD_SHUTDOWN` with 0 instead of `EOPNOTSUPP`.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
-### Fixed
-- `rpifreq` sent `SET_CLOCK_RATE` with three words; it now sends the two-word body of the tree's `bcm2835_firmware.h`, on both routes.
-- `rpirng`: the FIFO word count no longer wraps for a byte count near `UINT_MAX`.
-- `rpiwdog`: a local variable shadowed the kernel's global `ticks`.
-- Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.
+### Tested
+- Pi 5, phases 0 to 3 and install:
+  - phase 0: PM, RNG and mailbox addresses in the boot-partition device tree match the profile; no `_CPC` or `_PSS` in ACPI; no firmware or mailbox device in `devinfo`.
+  - phase 1: 1000 sample pairs beside `rp1fan`, mean difference +0.18 °C, largest 2.3 °C; 20 of 20 load and unload cycles; fan running.
+  - phase 2: 10 levels, 1500 to 2400 MHz, every set read back equal (10 of 10); `powerd` 1500 to 2400 MHz under load; `rpifreq` and `rpitemp` loaded side by side.
+  - phase 3: `rpirng` 10 of 10 checks, bytes 0 to 320, no resets; `rpiwdog` 11 of 11, and 2 of 2 resets when `watchdogd` was stopped while armed.
+  - install: `make install` gives 5 `.ko` and 5 pages; each module loads and unloads once by name, 5 of 5.
+- Zero 2 W, phase 5 and install: `rpipower` attaches with 9 of 9 domains; 20 of 20 load and unload cycles leave states unchanged; `make install` gives 5 `.ko` and 5 pages, and `rpitemp` and `rpipower` load from `/boot/modules` and unload cleanly. `phase5-power.sh --toggle i2c0` passes 13 of 15 checks: the firmware does not switch that domain, and every restore step passes.
+- Not run: anything on the Pi 4.
+
+### Docs
 - [docs/modules.md](docs/modules.md): modules, sysctls, Pi 5 block addresses and their sources.
 - Repository created.
 - [docs/background.md](docs/background.md): which SoC functions FreeBSD 15.1 GENERIC attaches on a Pi 4, a Zero 2 W and a Pi 5, which it does not, and what the kernel sources say about why.

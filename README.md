@@ -1,11 +1,11 @@
 <h1 align="center">freebsd-rpi-soc</h1>
 
-<p align="center">The Broadcom SoC functions of Raspberry Pi boards that FreeBSD leaves without a driver: temperature sensor, power domains and, on the Pi 5, CPU frequency, watchdog and hardware RNG. <b>Code, host tests and on-board test scripts written; only the temperature sensor has run on a board.</b></p>
+<p align="center">The Broadcom SoC functions of Raspberry Pi boards that FreeBSD leaves without a driver: temperature sensor, power domains and, on the Pi 5, CPU frequency, watchdog and hardware RNG. <b>All five modules have been loaded on the Pi 5 or the Zero 2 W; nothing has run on the Pi 4 yet.</b></p>
 
 <p align="center">
   <img alt="FreeBSD 15.1 arm64" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
   <img alt="Raspberry Pi 4 Model B, 5 Model B and Zero 2 W" src="https://img.shields.io/badge/Raspberry%20Pi-4%20B%20%C2%B7%205%20B%20%C2%B7%20Zero%202%20W-C51A4A?style=flat-square&labelColor=1f2328&logo=raspberrypi&logoColor=white">
-  <img alt="Status: code written, untested on boards" src="https://img.shields.io/badge/status-untested%20on%20boards-9A6700?style=flat-square&labelColor=1f2328">
+  <img alt="Status: tested on the Pi 5 and Zero 2 W, not the Pi 4" src="https://img.shields.io/badge/status-Pi%204%20untested-9A6700?style=flat-square&labelColor=1f2328">
   <img alt="Host test coverage 100%" src="https://img.shields.io/badge/host%20coverage-100%25-1A7F37?style=flat-square&labelColor=1f2328">
   <img alt="Licence BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-6E7781?style=flat-square&labelColor=1f2328">
 </p>
@@ -14,7 +14,19 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Five modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng` and `rpipower`. The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first four build as modules against 15.1-RELEASE-p7 arm64 GENERIC without warnings, and every symbol they import is in that kernel. `rpitemp` has been loaded on a Zero 2 W: 20 of 20 load and unload cycles, readings within 1.5 °C of the firmware's over 1380 samples. No other module has been loaded yet, so the table below still shows what stock GENERIC does.
+Five modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng` and `rpipower`. The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. All five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on the Zero 2 W and the Pi 5.
+
+Run on the Pi 5 (phases 0 to 3):
+
+- `rpitemp` beside `rp1fan`: 1000 sample pairs, mean difference +0.18 °C, largest 2.3 °C, 20 of 20 load and unload cycles, fan running.
+- `rpifreq`: with `hw.rpifreq.mailbox=1` it sets and reads back all 10 levels from 1500 to 2400 MHz (10 of 10), and `powerd(8)` moved the clock from 1500 to 2400 MHz under load. With `force_turbo=1` in `config.txt` the firmware reports one level, 2400 MHz. The read-back is the firmware's reported value; the real clock is backed only by a coarse benchmark (about 1.6 times faster at 2400 than at 1500 MHz).
+- `rpirng`: listed as a random(4) source, 10 of 10 checks, source gone after unload.
+- `rpiwdog`: `watchdogd -t 8` arms and disarms the timer, 11 of 11; stopping `watchdogd` while armed reset the board, 2 of 2.
+- `rpipower` loads and attaches nothing on the Pi 5, by design.
+
+Run on the Zero 2 W: `rpitemp` (phase 4, 20 of 20 cycles, within 1.5 °C of the firmware's reading over 1380 samples) and `rpipower` (phase 5): 9 of 9 domains, 20 of 20 load and unload cycles with states unchanged. The firmware ignores a switch request for 6 of the 6 ids tried among 2 and 4 to 8, so those domains cannot be switched; details in [docs/modules.md](docs/modules.md).
+
+On the Pi 4 nothing has run: phase 4, phase 5 and the install are open. The table below shows what stock GENERIC does.
 
 | Function | Pi 4 | Zero 2 W | Pi 5 |
 | --- | --- | --- | --- |
@@ -22,9 +34,9 @@ Five modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng` and `rpipowe
 | watchdog | works | works | missing |
 | hardware RNG | works | works | missing |
 | temperature | through the firmware; the sensor itself has no driver | through the firmware; `rpitemp` reads the sensor | no system sensor |
-| power domains | `rpipower` written, not yet run | `rpipower` written, not yet run | not looked at |
+| power domains | `rpipower` not yet run | `rpipower` reads them; the firmware refuses some switches | `rpipower` does not attach |
 
-The Pi 5 column is where the work is. On the other two boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet, so `rpipower` only shows and switches them by sysctl.
+The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its gaps when loaded. On the other two boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet, so `rpipower` only shows and switches them by sysctl.
 
 ## Modules
 

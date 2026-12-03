@@ -1,6 +1,6 @@
 # Modules
 
-Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` build; `rpipower` is written but not yet built as a module. Only `rpitemp` has been loaded so far, on the Zero 2 W; every other statement about runtime behaviour below is **[U]** until phases 1 to 4 of the [plan](plan.md) measure it.
+Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. All five modules build and have been loaded: the Pi 5 ran `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` (phases 0 to 3), the Zero 2 W ran `rpitemp` and `rpipower`. Nothing has run on the Pi 4, so every Pi 4 statement below is **[U]** until phases 4 and 5 run there.
 
 ## Layout
 
@@ -36,16 +36,25 @@ Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbe
 - `rpitemp` reads the coefficients from the board's device tree itself, so the profile values are only a fallback.
 - Each profile also carries `powerIdMask`, the firmware device ids `rpipower` asks about: `0x1ff` (ids 0 to 8) on the Pi 4 and Zero 2 W, 0 on the Pi 5, where `rpipower` does not attach.
 
-Pi 5 block addresses, all **[U]** except the AVS monitor. The FreeBSD tree, the UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) and the ACPI tables describe none of them. Check: the device tree that the Pi 5's firmware leaves on the boot partition (`dtc -I dtb` on the board), which gives each node's `reg` on the `soc` bus at `0x10_0000_0000`.
+Pi 5 block addresses **[M]**, read with `dtc -I dtb` from the device tree the Pi 5's firmware leaves on the boot partition. The `soc` bus maps `0x7c000000` to `0x10_7c000000`, and each node's `reg` plus that offset gives the profile's address. The FreeBSD tree, the UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) and the ACPI tables describe none of them.
 
 | Block | Physical address | Module |
 | --- | --- | --- |
-| power management (watchdog) | `0x107d200000` | `rpiwdog` |
-| RNG200 | `0x107d208000` | `rpirng` |
+| power management (watchdog) | `0x107d200000` **[M]** | `rpiwdog` |
+| RNG200 | `0x107d208000` **[M]** | `rpirng` |
 | AVS monitor (temperature) | `0x107d542000` **[M]** | `rpitemp` |
-| VideoCore mailbox | `0x107c013880` | `rpifreq` (own client only) |
+| VideoCore mailbox | `0x107c013880` **[M]** | `rpifreq` (own client only) |
 
-Load none of `rpiwdog`, `rpirng` or `rpifreq` with its own mailbox client until the check above confirms its address.
+From the same device tree **[M]**:
+
+- PM node `/soc/watchdog@7d200000`, compatible `brcm,bcm2712-pm` only, `reg` of `0x308` bytes at `0x107d200000`.
+- RNG node `rng@7d208000`, compatible `brcm,bcm2711-rng200`, `reg` of `0x28` bytes at `0x107d208000`.
+- Mailbox node `mailbox@7c013880`, compatible `brcm,bcm2835-mbox`, at `0x107c013880`.
+- `soc` `dma-ranges`: bus `0xc0000000` is CPU address 0, 1 GiB long. The firmware node has an empty `dma-ranges`.
+- `cpu-thermal` coefficients −550 and 450000, equal to the profile.
+- ACPI has no `_CPC` and no `_PSS` **[M]**, and `devinfo` shows no firmware or mailbox device **[M]**.
+
+`/dev/vcio` is created when `bcm2835_vcio` loads, whatever the hardware **[R]** (`bcm2835_vcio.c`, `DEV_MODULE`). Without an attached mailbox device its ioctl returns `ENXIO` **[R]** (`bcm2835_mbox_property`). Its presence therefore says nothing about the firmware interface.
 
 ## rpitemp
 
@@ -56,6 +65,7 @@ Publishes the SoC temperature.
 - Zero 2 W: a newbus driver on `simplebus` for `brcm,bcm2837-thermal`, with the node's own register.
 - Coefficients: the board's own `/thermal-zones/cpu-thermal` `coefficients` when present, otherwise the profile.
 - The control register is never written: the firmware started the sensor.
+- Measured on the Pi 5 beside `rp1fan` **[M]**: 1000 sample pairs, mean difference +0.18 °C, largest 2.3 °C; 20 of 20 load and unload cycles; the fan kept running. Back-to-back reads at steady load spread over 7 raw codes (3.85 °C), which is why the phase 1 default tolerance is 4.0 °C.
 
 | Sysctl | Meaning |
 | --- | --- |
@@ -73,8 +83,8 @@ Registers a cpufreq(4) driver on `cpu0` of the Pi 5, so `dev.cpu.0.freq`, `dev.c
 
 - Added only when the profile has a mailbox address, and only when no other cpufreq driver (`bcm2835_cpufreq`, `cpufreq_dt`, `acpi_perf`) is already a child of `cpu0`.
 - Route to the firmware, chosen at attach and logged:
-  1. `firmware`: the tree's `bcm2835_firmware_property()`, if a `bcm2835_firmware` device is attached. Whether one is attached on the Pi 5 is **[U]**: `/dev/vcio` exists there **[M]**. Check: `devinfo | grep firmware`.
-  2. `mailbox`: its own polling client on the VideoCore mailbox (registers and property channel 8 as in the tree's `bcm2835_mbox.c` **[R]**). It runs only with the loader tunable `hw.rpifreq.mailbox=1`. The message buffer sits below 4 GiB and its bus address is taken as its physical address **[U]**. A wrong address would let the firmware write into memory the kernel owns. Check: the firmware node's `dma-ranges` in the boot-partition device tree.
+  1. `firmware`: the tree's `bcm2835_firmware_property()`, if a `bcm2835_firmware` device is attached. On the Pi 5 booted through ACPI none is attached and no mailbox device exists **[M]**, so the route there is `mailbox`.
+  2. `mailbox`: its own polling client on the VideoCore mailbox (registers and property channel 8 as in the tree's `bcm2835_mbox.c` **[R]**). It runs only with the loader tunable `hw.rpifreq.mailbox=1`, set with `kenv` before `kldload`. The buffer is allocated in the profile's `mboxDma` window (below 1 GiB) and the client passes the bus address `0xc0000000` plus the physical address **[M]**, from the `soc` `dma-ranges`; the tree's `bcm2835_vcbus.c` uses the same mapping for BCM2711 **[R]**. An earlier version passed the physical address and the exchange failed. Exchanges now succeed **[M]**.
 - A rate is set with the two-word `SET_CLOCK_RATE` body (clock id, rate in Hz) that the tree's `bcm2835_firmware.h` defines and `bcm2835_cpufreq` sends **[R]**, on both routes.
 - Levels run from the firmware's maximum ARM clock rate down to its minimum, in steps of `hw.rpifreq.step_mhz`, and the minimum is always included. Detach restores the rate found at attach.
 
@@ -84,13 +94,17 @@ Registers a cpufreq(4) driver on `cpu0` of the Pi 5, so `dev.cpu.0.freq`, `dev.c
 | `hw.rpifreq.mailbox` | loader tunable, 1 allows the own mailbox client; default 0 |
 | `hw.rpifreq.route` | `firmware` or `mailbox`, empty when not attached |
 
-[U] The firmware accepts a set of the ARM clock from this client while it manages DVFS itself. Check: `sysctl dev.cpu.0.freq` before and after a set, and with `powerd` under load.
+Measured on the Pi 5 **[M]**:
+
+- With `force_turbo=1` in `config.txt` the firmware reports minimum and maximum both 2400 MHz: 1 level. Without it: 1500 to 2400 MHz, 10 levels; every set read back equal, 10 of 10; `powerd` moved the clock from 1500 to 2400 MHz under load.
+- The read-back is the firmware's reported value. That the real clock follows is backed only by a coarse benchmark: 8.0 M at 2400 MHz against 5.0 M at 1500 MHz, a ratio of about 1.6. [U] Check: a calibrated benchmark per level, or the clock read by another means.
+- `rpifreq` and `rpitemp` load side by side.
 
 ## rpiwdog
 
 Drives the Pi 5 power-management watchdog through watchdog(9), so `watchdogd(8)` works.
 
-- Registers as in the tree's `bcm2835_wdog.c` **[R]**: `RSTC`, `RSTS` and `WDOG` at `0x1c`, `0x20`, `0x24` of the power-management block, password `0x5a` in bits 31:24, timer 20 bits in units of 1/65536 s. Whether the Pi 5's block has this layout is **[U]**. Check: the node's compatible in the boot-partition device tree, and `RSTC` read back before arming.
+- Registers as in the tree's `bcm2835_wdog.c` **[R]**: `RSTC`, `RSTS` and `WDOG` at `0x1c`, `0x20`, `0x24` of the power-management block, password `0x5a` in bits 31:24, timer 20 bits in units of 1/65536 s. On the Pi 5 the BCM2835 offsets work **[M]**: `watchdogd -t 8` arms the timer at 8589 ms and it is disarmed when `watchdogd` stops, 11 of 11; stopping `watchdogd` while armed resets the board, 2 of 2, and it was back in about 1.5 minutes both times. `RSTC` reads idle at load **[M]**. The node's only compatible is `brcm,bcm2712-pm` **[M]**, and no vendor document for the BCM2712 PM block is in reach **[U]**. Check: the same register reads on a Pi 4 and a read of the countdown while armed.
 - Timeouts from 1 ms to 15.99 s. `WD_TO_16SEC` and longer are refused, so run `watchdogd -t 8` or shorter. The same limit applies to `bcmwd` on the Pi 4.
 - `PM_RSTS` (the firmware's boot-partition bits) is never written.
 - Unload is refused with `EBUSY` while this module's own arm is active. Disarming it without notice would leave `watchdogd` believing the machine is protected. Load never arms, and unload does not touch a timer that something else started before the module was loaded.
@@ -108,7 +122,7 @@ Registers the Pi 5's RNG200 as a pure random(4) source (`RANDOM_PURE_BROADCOM`).
 - Start sets the enable bit and leaves the other control bits alone. Unload restores the control value saved at load.
 - The counters start from zero at each load.
 - Each read takes only what the FIFO holds at that moment and never waits. After 10 empty reads in a row the block is stopped and started again, as `bcmrng` does, and the restart is counted. `bcmrng` also gives up after a second stall round; this module does not, so a dead block keeps restarting every 10 reads.
-- That the Pi 5's RNG is this block is **[U]**: it is the same check as for its address.
+- On the Pi 5 the node is `brcm,bcm2711-rng200` **[M]**. The module is listed as a random(4) source, bytes delivered grew from 0 to 320 with no resets and no empty reads, 10 of 10 checks; the source is gone after unload and `/dev/random` still reads **[M]**.
 
 | Sysctl | Meaning |
 | --- | --- |
@@ -136,8 +150,16 @@ Power domains of the Pi 4 and Zero 2 W, the device tree node `raspberrypi,bcm283
 
 Domain names: `sdcard`, `uart0`, `uart1`, `usb`, `i2c0`, `i2c1`, `i2c2`, `spi`, `ccp2tx`.
 
-[U] That the device tree's domain index equals the firmware device id 0 to 8. No source outside Linux names the mapping, and Linux is not used. Check: `GET_POWER_STATE` per id on the board, and which peripheral stops answering when a safe id (I2C, SPI) is switched off.
-[U] Which ids exist on each board, and that `bcm2835_firmware` is attached when the module loads. Check: `phase5-power.sh` on the board.
+Measured on the Zero 2 W **[M]**:
+
+- The module builds, loads and attaches with 9 of 9 domains; 20 of 20 unload and load cycles leave every state unchanged.
+- The firmware reports `sdcard` and `usb` on and the other seven off. `settle_us` is 4000 for `uart0` and 1 for the rest.
+- The firmware also answers ids 9 and 10, which the vendor page does not name, and reports 11 and 12 absent. The module offers only ids 0 to 8.
+- The device tree's power-domain index is not the firmware device id: the `usb` node has index 6, `dsi` 17 and 18, `v3d` 10, while the firmware's USB is id 3. The tree's `dt-bindings/power/raspberrypi-power.h` numbers a different firmware interface **[R]**. The module takes no index from the device tree, only the presence of the node.
+- The reported state is the firmware's own record, not whether the block is in use: `i2c1` reads off while BSC1 (`iichb0`) works, and `uart0` and `uart1` read off.
+- On this board the firmware ignores `SET_POWER_STATE` for ids 2 and 4 to 8, 6 of 6 tried: the state stays off and `enable=1` returns `EIO`. Ids 9 and 10 switch. Ids 0, 1 and 3 were not tried. `phase5-power.sh --toggle i2c0` ends 13 of 15: the on-switch and its read-back fail, and every restore step passes.
+
+[U] Which ids exist on the Pi 4 and which `SET_POWER_STATE` the firmware honours there. Check: `phase5-power.sh` and a raw tag probe on the Pi 4.
 [U] That the firmware leaves the value buffer of an unknown tag untouched, which the `EPROTO` check relies on. The vendor page says only that unknown tags are ignored.
 
 ## Why rpiwdog and rpirng carry their own register code
@@ -165,19 +187,19 @@ POSIX `sh` and `awk` in `tools/`, run as root on the board. Each prints a last l
 | Script | Board | What it checks |
 | --- | --- | --- |
 | `phase0-recon.sh BOOT_DIR OUT_DIR` | Pi 5 | read only: PM, RNG, mailbox and firmware nodes of the boot-partition device trees, `_CPC`/`_PSS` in ACPI, firmware device, `/dev/vcio` |
-| `phase1-temp-vs-fan.sh` | Pi 5 | `rpitemp` beside `rp1fan`: 1000 samples within 1.5 °C of the fan module's reading, 20 load and unload cycles, fan running before and after |
+| `phase1-temp-vs-fan.sh` | Pi 5 | `rpitemp` beside `rp1fan`: 1000 samples within `RPISOC_TOLERANCE` (default 4.0 °C) of the fan module's reading, 20 load and unload cycles, fan running before and after |
 | `phase2-freq.sh [--powerd]` | Pi 5 | `rpifreq` with `rpitemp` beside it: every level set and read back, temperature and a benchmark per level, optionally `powerd` under load |
 | `phase3-rng.sh` | Pi 5 | `rpirng` among the random(4) sources, its counters growing while `/dev/random` is read |
 | `phase3-wdog.sh [--hang]` | Pi 5 | `rpiwdog` armed by `watchdogd -t 8` and disarmed when it stops; `--hang` resets the board and runs only with `RPISOC_OWNER_PRESENT=1` |
 | `phase4-temp-vs-fw.sh` | Pi 4, Zero 2 W | `hw.rpitemp` against the firmware's `dev.cpu.0.temperature`, 1000 samples, 20 cycles; on the Pi 4 which valid bit is set |
 | `phase5-power.sh [--toggle DOMAIN]` | Pi 4, Zero 2 W | `rpipower` domains readable and unchanged over 20 load and unload cycles; `--toggle` switches one domain off and on (never `sdcard`) with `RPISOC_OWNER_PRESENT=1` |
 
-The scripts have run only against stubs on the host. On a board each is **[U]** until its phase runs.
+Each script has host tests with stub commands. On boards: phases 0 to 3 ran on the Pi 5, phase 4 and phase 5 on the Zero 2 W **[M]**. Phase 4 and phase 5 on the Pi 4 have not run **[U]**.
 
 ### What the build has shown
 
-- `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` build with the kernel's `-Werror` flags on a Zero 2 W running 15.1-RELEASE-p7 arm64 GENERIC, with only the system's `/usr/src/sys` **[M]**. The Pi 5 runs the same release and kernel configuration; building there as well is **[U]**: compare the SHA-256 of `/boot/kernel/kernel` on both boards, and rebuild on the Pi 5 if they differ.
-- `rpipower` has not been built as a `.ko` yet **[U]**: its kernel files pass a `-D_KERNEL -fsyntax-only` compile against the 15.1 `sys/` tree with generated `*_if.h` headers, and its kernel-independent files pass `make kcheck`. Check: `make modules` and `nm -u` on a board.
-- `nm -u` of each `.ko` lists nothing that the kernel's global symbols lack **[M]**. `rpifreq` imports `bcm2835_firmware_property`, which GENERIC exports **[M]**.
-- The common files (`rpisoc_board.c`, `rpisoc_detect.c`) are compiled into each module, but their symbols stay local to it: the only global symbols two modules share are the linker set bounds (`__start_set_*`, `__stop_set_*`) that every module has **[M]**. Loading several `rpi*` modules together therefore has no symbol clash to fear; whether the kernel linker accepts them side by side is still checked in phase 2 **[U]**.
+- All five modules build with the kernel's `-Werror` flags on 15.1-RELEASE-p7 arm64 GENERIC, with only the system's `/usr/src/sys`, on the Pi 4, the Zero 2 W and the Pi 5 **[M]**. The SHA-256 of all five `.ko` is identical on the three boards for one commit **[M]**, and builds that differ only in comments give the same bytes **[M]**.
+- `make install` on the Zero 2 W and the Pi 5: 5 `.ko` and 5 pages **[M]**. On the Zero 2 W `rpitemp` and `rpipower` load from `/boot/modules` and unload cleanly. On the Pi 5 each of the five loads and unloads once by name, 5 of 5; `rpipower` loads and attaches nothing there, by design. The install on the Pi 4 has not run **[U]**.
+- `nm -u` of each `.ko` lists only kernel symbols **[M]**. `rpifreq` and `rpipower` import `bcm2835_firmware_property`, which GENERIC exports **[M]**.
+- The common files (`rpisoc_board.c`, `rpisoc_detect.c`) are compiled into each module, but their symbols stay local to it: the only global symbols two modules share are the linker set bounds (`__start_set_*`, `__stop_set_*`) that every module has **[M]**. Loading several `rpi*` modules together therefore has no symbol clash to fear; the kernel linker accepts `rpifreq` and `rpitemp` side by side on the Pi 5 **[M]**.
 - Every module that compiles `rpisoc_detect.c` lists `ofw_bus_if.h` in its `SRCS`, because that file includes `dev/ofw/ofw_bus_subr.h`.
