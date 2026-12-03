@@ -2,7 +2,7 @@
 
 Goal: the SoC functions listed in [background.md](background.md) available through FreeBSD's own interfaces (`cpufreq(4)`, `watchdog(4)`, `random(4)`, temperature sysctls), from loadable modules on stock GENERIC.
 
-State: no code.
+State: modules written and host-tested ([modules.md](modules.md)); no phase has been run on a board.
 
 ## Constraints set by the project owner
 
@@ -25,7 +25,7 @@ State: no code.
 | hardware RNG | Pi 5 | attachment of the existing driver, if the block is the same |
 | power domains | Pi 4, Zero 2 W | new driver; last, because nothing uses it yet |
 
-Module names are chosen in the design step, once phase 0 has shown which parts are attachments and which are drivers.
+Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, with shared profiles in `driver/common`.
 
 ## Order of work
 
@@ -45,7 +45,7 @@ Module names are chosen in the design step, once phase 0 has shown which parts a
 | --- | --- | --- |
 | The temperature register read by the fan module is safe to read from a second module | phase 1 runs beside the fan | 1 |
 | The Pi 5 offers a way to change the CPU frequency that a module can reach under ACPI | without it phase 2 has nothing to build on | 0 |
-| The Pi 5's watchdog and RNG are the blocks the existing drivers know | it decides between an attachment and a driver | 0 |
+| The Pi 5's watchdog and RNG are the blocks the existing drivers know | it decides between an attachment and a driver | settled [R]: same register layouts (`brcm,bcm2712-pm`, `brcm,bcm2711-rng200`); the tree drivers still cannot attach without a device tree |
 | A module can attach an existing device-tree driver's code to a device it creates itself | otherwise each attachment is a patch for the tree | 0, 3 |
 
 ## Related repositories
@@ -61,3 +61,6 @@ Module names are chosen in the design step, once phase 0 has shown which parts a
 ## Decisions
 
 - A repository of its own, apart from the RP1 drivers: different chip, and the Pi 4 and Zero 2 W have no RP1.
+- `rpiwdog` and `rpirng` carry their own register code. The tree's `bcmwd` and `bcmrng` know the blocks, but they attach only from a device tree and keep their code static, so reusing them needs a tree change; that change is a later patch, after which these modules can become attachments.
+- `rpifreq` uses the tree's firmware driver when one is attached, and otherwise its own mailbox client.
+- Power domains: no module until something in FreeBSD consumes them.

@@ -1,0 +1,65 @@
+# Host tests for the kernel-independent parts of the modules.
+# Works with GNU make and BSD make; needs a C compiler and gcov.
+#
+#   test_board       driver/common/rpisoc_board.c (board profiles)
+#   test_temp        driver/rpitemp/rpitemp_conv.c, rpitemp_hw.c
+#   test_freq_prop   driver/rpifreq/rpifreq_prop.c (firmware messages)
+#   test_freq_levels driver/rpifreq/rpifreq_levels.c (level table)
+#   test_freq_mbox   driver/rpifreq/rpifreq_mbox_hw.c (mailbox registers)
+#   test_wdog        driver/rpiwdog/rpiwdog_hw.c
+#   test_rng         driver/rpirng/rpirng_hw.c
+#
+# `make coverage` fails when a file is below 98% of lines or branches.
+
+CC ?=		cc
+D =		../driver
+TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage -I$(D)/common
+TESTS =		test_board test_temp test_freq_prop test_freq_levels \
+		test_freq_mbox test_wdog test_rng
+
+all: test
+
+test_board: test_board.c check.h $(D)/common/rpisoc_board.c $(D)/common/rpisoc_board.h
+	$(CC) $(TESTFLAGS) -o $@ test_board.c $(D)/common/rpisoc_board.c
+
+test_temp: test_temp.c check.h $(D)/rpitemp/rpitemp_conv.c $(D)/rpitemp/rpitemp_conv.h $(D)/rpitemp/rpitemp_hw.c $(D)/rpitemp/rpitemp_hw.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpitemp -o $@ test_temp.c $(D)/rpitemp/rpitemp_conv.c $(D)/rpitemp/rpitemp_hw.c
+
+test_freq_prop: test_freq_prop.c check.h $(D)/rpifreq/rpifreq_prop.c $(D)/rpifreq/rpifreq_prop.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpifreq -o $@ test_freq_prop.c $(D)/rpifreq/rpifreq_prop.c
+
+test_freq_levels: test_freq_levels.c check.h $(D)/rpifreq/rpifreq_levels.c $(D)/rpifreq/rpifreq_levels.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpifreq -o $@ test_freq_levels.c $(D)/rpifreq/rpifreq_levels.c
+
+test_freq_mbox: test_freq_mbox.c check.h $(D)/rpifreq/rpifreq_mbox_hw.c $(D)/rpifreq/rpifreq_mbox_hw.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpifreq -o $@ test_freq_mbox.c $(D)/rpifreq/rpifreq_mbox_hw.c
+
+test_wdog: test_wdog.c check.h $(D)/rpiwdog/rpiwdog_hw.c $(D)/rpiwdog/rpiwdog_hw.h $(D)/rpiwdog/rpiwdog_reg.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpiwdog -o $@ test_wdog.c $(D)/rpiwdog/rpiwdog_hw.c
+
+test_rng: test_rng.c check.h $(D)/rpirng/rpirng_hw.c $(D)/rpirng/rpirng_hw.h $(D)/rpirng/rpirng_reg.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpirng -o $@ test_rng.c $(D)/rpirng/rpirng_hw.c
+
+test: $(TESTS)
+	./test_board
+	./test_temp
+	./test_freq_prop
+	./test_freq_levels
+	./test_freq_mbox
+	./test_wdog
+	./test_rng
+
+coverage: test
+	sh coverage.sh test_board rpisoc_board
+	sh coverage.sh test_temp rpitemp_conv
+	sh coverage.sh test_temp rpitemp_hw
+	sh coverage.sh test_freq_prop rpifreq_prop
+	sh coverage.sh test_freq_levels rpifreq_levels
+	sh coverage.sh test_freq_mbox rpifreq_mbox_hw
+	sh coverage.sh test_wdog rpiwdog_hw
+	sh coverage.sh test_rng rpirng_hw
+
+clean:
+	rm -f $(TESTS) *.gcda *.gcno *.gcov
+
+.PHONY: all test coverage clean

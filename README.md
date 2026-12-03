@@ -1,11 +1,12 @@
 <h1 align="center">freebsd-rpi-soc</h1>
 
-<p align="center">The Broadcom SoC functions of Raspberry Pi boards that FreeBSD leaves without a driver: temperature sensor, power domains and, on the Pi 5, CPU frequency, watchdog and hardware RNG. <b>Plan only; no code yet.</b></p>
+<p align="center">The Broadcom SoC functions of Raspberry Pi boards that FreeBSD leaves without a driver: temperature sensor, power domains and, on the Pi 5, CPU frequency, watchdog and hardware RNG. <b>Code and host tests written; not yet loaded on a board.</b></p>
 
 <p align="center">
   <img alt="FreeBSD 15.1 arm64" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
   <img alt="Raspberry Pi 4 Model B, 5 Model B and Zero 2 W" src="https://img.shields.io/badge/Raspberry%20Pi-4%20B%20%C2%B7%205%20B%20%C2%B7%20Zero%202%20W-C51A4A?style=flat-square&labelColor=1f2328&logo=raspberrypi&logoColor=white">
-  <img alt="Status: plan only, no code" src="https://img.shields.io/badge/status-plan%20only%2C%20no%20code-9A6700?style=flat-square&labelColor=1f2328">
+  <img alt="Status: code written, untested on boards" src="https://img.shields.io/badge/status-untested%20on%20boards-9A6700?style=flat-square&labelColor=1f2328">
+  <img alt="Host test coverage 100%" src="https://img.shields.io/badge/host%20coverage-100%25-1A7F37?style=flat-square&labelColor=1f2328">
   <img alt="Licence BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-6E7781?style=flat-square&labelColor=1f2328">
 </p>
 
@@ -13,7 +14,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Nothing is built and nothing has run.
+Four modules are written: `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng`. The kernel-independent code passes its host tests with 100% line and branch coverage. The kernel-side files have not been compiled yet (that needs a FreeBSD tree), and no module has been loaded on a board, so the table below still shows what stock GENERIC does.
 
 | Function | Pi 4 | Zero 2 W | Pi 5 |
 | --- | --- | --- | --- |
@@ -25,7 +26,25 @@ Nothing is built and nothing has run.
 
 The Pi 5 column is where the work is. On the other two boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet.
 
-Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
+## Modules
+
+| Module | Boards | Gives |
+| --- | --- | --- |
+| `rpitemp` | Pi 5, Pi 4, Zero 2 W | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
+| `rpifreq` | Pi 5 | cpufreq(4): `dev.cpu.0.freq`, its levels, `powerd(8)` |
+| `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s |
+| `rpirng` | Pi 5 | a random(4) source |
+
+Power domains have no module: nothing in FreeBSD asks for them yet.
+
+```sh
+make test        # host tests, any machine with a C compiler and gcov
+make coverage    # fails below 98% lines or branches per file
+make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
+kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
+```
+
+Sysctls, attachment paths and what is still unverified: [docs/modules.md](docs/modules.md). Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
 
 ## Licence
 

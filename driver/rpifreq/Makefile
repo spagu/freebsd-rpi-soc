@@ -1,0 +1,14 @@
+# Kernel module build (BSD make, on FreeBSD with kernel sources in
+# /usr/src or SYSDIR pointing at them).
+
+.PATH: ${.CURDIR}/../common
+
+KMOD=	rpifreq
+SRCS=	rpifreq.c rpifreq_fw.c rpifreq_mbox.c rpifreq_sysctl.c
+SRCS+=	rpifreq_prop.c rpifreq_levels.c rpifreq_mbox_hw.c
+SRCS+=	rpisoc_board.c rpisoc_detect.c
+SRCS+=	device_if.h bus_if.h cpufreq_if.h
+
+CFLAGS+= -I${.CURDIR}/../common
+
+.include <bsd.kmod.mk>
