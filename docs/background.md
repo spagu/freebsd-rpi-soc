@@ -28,7 +28,7 @@ Why, as far as the sources say:
 
 - Every driver in `sys/arm/broadcom/bcm2835/` is listed in `sys/conf/files.arm64` with `fdt` **[R]**; none has an ACPI attachment.
 - `bcm2835_cpufreq.c` matches SoC names up to `brcm,bcm2711` **[R]**; the Pi 5's SoC is not in its table.
-- `bcm2835_rng.c` matches `brcm,bcm2711-rng200` and `brcm,iproc-rng200` among others **[R]**; whether the Pi 5's RNG is the same block is **[U]** (check: the Linux device tree for the board).
+- `bcm2835_rng.c` matches `brcm,bcm2711-rng200` and `brcm,iproc-rng200` among others **[R]**; whether the Pi 5's RNG is the same block is **[U]** (check: the SoC's documentation and the sources of the board's UEFI firmware).
 - `bcm2835_wdog.c` matches `brcm,bcm2835-pm-wdt` and `brcm,bcm2835-pm` **[R]**; whether the Pi 5's power-management block is the same is **[U]** (same check).
 
 Known about the hardware: the SoC temperature can be read at physical address `0x107d542000`, register `0x200`; the fan module from the separate fan repository does so once a second on this board **[M]**, with the conversion in its `driver/rp1fan_reg.h` **[R]**. It publishes the value only under its own sysctl node.

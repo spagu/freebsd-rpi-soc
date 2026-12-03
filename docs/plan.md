@@ -8,6 +8,7 @@ State: no code.
 
 - **No kernel rebuild.** Loadable modules for stock GENERIC.
 - **Native FreeBSD code**, BSD-2-Clause, `style(9)`, no LinuxKPI; identifiers camelCase with the module's prefix.
+- **Linux is left out.** Neither its code nor its sources are used, not even as a reference. Facts about the hardware come from the manufacturers' documents, the board's firmware (its sources and the tables it hands to the system), the FreeBSD tree and measurement on the board.
 - **Existing FreeBSD drivers are reused, not duplicated.** Where the tree has the driver and only the attachment is missing, the work is the attachment; if that needs a change in the tree, it is kept as a patch for FreeBSD.
 - **One capability per step**, built and run on a board, judged by what the board shows, with a count and a denominator.
 - **Board differences go through profiles**, not `#ifdef`.
@@ -30,7 +31,7 @@ Module names are chosen in the design step, once phase 0 has shown which parts a
 
 | Phase | Result |
 | --- | --- |
-| 0. Reconnaissance | documents only: Pi 5 ACPI tables read (CPU performance objects, any mailbox, watchdog or RNG device), the Linux device tree read for the facts marked **[U]**, the `/dev/vcio` question answered |
+| 0. Reconnaissance | documents only: Pi 5 ACPI tables read (CPU performance objects, any mailbox, watchdog or RNG device), the firmware sources read for the facts marked **[U]**, the `/dev/vcio` question answered |
 | 1. Temperature on the Pi 5 | a system sysctl with the SoC temperature, compared with the fan module's reading over 1000 samples, 20 load and unload cycles |
 | 2. CPU frequency on the Pi 5 | `dev.cpu.0.freq` and its levels, `powerd(8)` changing them under load, temperature and a benchmark at each level |
 | 3. Watchdog and RNG on the Pi 5 | `watchdogd(8)` resets a deliberately hung board; the RNG feeds `random(4)` and passes its own health counters |
