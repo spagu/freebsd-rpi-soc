@@ -21,6 +21,8 @@
 #
 # Needs root.  Loads rpitemp and unloads it again on every way out.
 
+# shellcheck disable=SC2329 # functions are passed by name to check/collectSamples
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 toolInit phase1-temp-vs-fan
 

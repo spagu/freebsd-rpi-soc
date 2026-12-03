@@ -22,6 +22,7 @@
 #
 # Needs root (acpidump).
 
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 toolInit phase0-recon
 

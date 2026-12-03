@@ -21,6 +21,8 @@
 #
 # RPISOC_MODDIR: directory with the .ko files.  Needs root.
 
+# shellcheck disable=SC2329 # functions are passed by name to check/collectSamples
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 toolInit phase5-power
 
@@ -132,6 +134,7 @@ if [ -z "$toggleDom" ]; then
 	    test "$rpisocCycleFail" -eq 0
 	check "rpipower unloads" unloadModule rpipower
 else
+	# shellcheck disable=SC2016 # the script is for the inner sh, $1 and $2 must not expand here
 	mustPass "domain $toggleDom exists" sh -c \
 	    'case " $1 " in *" $2 "*) exit 0 ;; esac; exit 1' sh "$domains" "$toggleDom"
 	check "$tunable is 1" numEq "$(readNumber "$tunable")" 1

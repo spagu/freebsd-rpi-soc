@@ -21,12 +21,16 @@ help:
 	@echo "make modules        build driver/<module>/<module>.ko (FreeBSD)"
 	@echo "make install       install the modules to DESTDIR$(KMODDIR) and the man pages to DESTDIR$(MANDIR) (FreeBSD, after make modules)"
 	@echo "make uninstall      remove what make install put there"
+	@echo "make shellcheck     shellcheck -x -s sh on tools/*.sh; fails on findings"
 	@echo "make man-lint       mandoc -T lint -W warning on man/*.4"
 	@echo "make clean          remove build and test output"
 	@echo "modules: $(MODULES)"
 
 test:
 	cd tests && $(MAKE) test test-tools
+
+shellcheck:
+	shellcheck -x -s sh tools/*.sh
 
 coverage:
 	cd tests && $(MAKE) coverage
@@ -69,4 +73,4 @@ clean:
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 
-.PHONY: help test coverage kcheck modules install uninstall man-lint clean
+.PHONY: help test shellcheck coverage kcheck modules install uninstall man-lint clean

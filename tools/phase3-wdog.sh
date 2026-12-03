@@ -22,6 +22,8 @@
 # Needs root.  Loads rpiwdog and unloads it again; a watchdogd this script
 # started is stopped on every way out.
 
+# shellcheck disable=SC2329 # functions are passed by name to check/collectSamples
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 toolInit phase3-wdog
 

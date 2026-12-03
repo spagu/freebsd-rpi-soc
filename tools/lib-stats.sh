@@ -29,6 +29,7 @@ readCelsius() {
 # readNumber OID: the sysctl's first word; fails when unreadable or not a number.
 readNumber() {
 	raw=$(sysctl -n "$1" 2>/dev/null) || return 1
+	# shellcheck disable=SC2086 # word splitting is intended: take the first word
 	set -- $raw
 	isNumber "${1:-}" || return 1
 	printf '%s\n' "$1"

@@ -1,0 +1,2 @@
+# sourced libs sit next to the script that sources them
+source-path=SCRIPTDIR

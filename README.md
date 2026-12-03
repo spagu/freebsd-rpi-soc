@@ -45,6 +45,7 @@ make kcheck      # compile the _KERNEL branches against a FreeBSD sys/ tree (SYS
 make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
 make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall (reruns kldxref on /boot/modules, KLDXREF= to override)
 make man-lint    # mandoc lint of man/*.4
+make shellcheck  # shellcheck -x -s sh on tools/*.sh
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
 

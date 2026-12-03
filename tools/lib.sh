@@ -228,21 +228,25 @@ cycleModule() {
 		i=$((i + 1))
 		if ! unloadModule "$cycleMod"; then
 			logFail "cycle $i of $cycleCount: $cycleMod unload"
+			# shellcheck disable=SC2034 # read by the phase scripts that source this file
 			rpisocCycleFail=1
 			return 1
 		fi
 		sleep "$cycleDelay"
 		if ! loadModule "$cycleMod"; then
 			logFail "cycle $i of $cycleCount: $cycleMod load"
+			# shellcheck disable=SC2034 # read by the phase scripts that source this file
 			rpisocCycleFail=1
 			return 1
 		fi
 		if [ -n "$cycleHook" ] && ! "$cycleHook"; then
 			logFail "cycle $i of $cycleCount: $cycleHook"
+			# shellcheck disable=SC2034 # read by the phase scripts that source this file
 			rpisocCycleFail=1
 			return 1
 		fi
 	done
 }
 
+# shellcheck source=lib-stats.sh
 . "$rpisocLibDir/lib-stats.sh"

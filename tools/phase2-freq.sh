@@ -23,6 +23,8 @@
 # not override the sets, and started again at exit; /etc/rc.conf is never
 # touched.  The original dev.cpu.0.freq is restored at exit.  Needs root.
 
+# shellcheck disable=SC2329 # functions are passed by name to check/collectSamples
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 toolInit phase2-freq
 
