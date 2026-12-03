@@ -155,7 +155,7 @@ make install     # .ko to $(DESTDIR)/boot/modules, pages to $(DESTDIR)/usr/share
 make man-lint    # mandoc -T lint -W warning on man/*.4
 ```
 
-On a board: `kldload ./driver/rpitemp/rpitemp.ko`, then `sysctl hw.rpitemp`. Unloading reverses every step of loading. `make install` and `make uninstall` are covered on the host with stub module Makefiles (`tests/tools_cases/makefile_install.sh`); the install through the real bsd.kmod.mk is [M] only for `DESTDIR` staging failing before the fix, the fixed target is **[U]** until run on a board.
+On a board: `kldload ./driver/rpitemp/rpitemp.ko`, then `sysctl hw.rpitemp`. Unloading reverses every step of loading. `make install` and `make uninstall` are covered on the host with stub module Makefiles (`tests/tools_cases/makefile_install.sh`); through the real bsd.kmod.mk on the Zero 2 W [M]: install into an absent `DESTDIR` creates `KMODDIR` and writes 5 `.ko`, `linker.hints` and 5 pages; uninstall from there leaves no file; uninstall beside another module (a copy of `cywfm.ko`) leaves that module and a `linker.hints` that `kldxref -d` shows naming it alone. The board's `kldxref` deletes `linker.hints` itself in a directory with no `.ko` [M], so the Makefile's own `rm -f` only covers a `kldxref` that does not.
 
 ### On-board test scripts
 
