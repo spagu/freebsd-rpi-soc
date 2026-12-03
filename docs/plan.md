@@ -2,7 +2,7 @@
 
 Goal: the SoC functions listed in [background.md](background.md) available through FreeBSD's own interfaces (`cpufreq(4)`, `watchdog(4)`, `random(4)`, temperature sysctls), from loadable modules on stock GENERIC.
 
-State: modules written, host-tested and built against 15.1 arm64 GENERIC ([modules.md](modules.md)); no phase has been run on a board.
+State: modules written, host-tested and built against 15.1 arm64 GENERIC ([modules.md](modules.md)). Phase 4 is done on the Zero 2 W; the Pi 4 half and phases 0 to 3 on the Pi 5 are open. Tree patches for `bcmwd` and `bcmrng` are in [patches/](../patches/README.md).
 
 ## Constraints set by the project owner
 

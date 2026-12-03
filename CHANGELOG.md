@@ -13,6 +13,8 @@ All notable changes to this project will be documented in this file.
 - Register facts come from the FreeBSD tree only. Pi 5 addresses other than the temperature sensor's are marked unverified until read from the firmware's device tree.
 - Host tests for every kernel-independent file (`make test`, `make coverage`, threshold 98% per file; all at 100%).
 - All four modules build against 15.1-RELEASE-p7 arm64 GENERIC; `nm -u` finds no symbol missing from the kernel, and the common files stay local to each module. Not yet done: loading any module on a board.
+- `rpitemp` on the Zero 2 W: attaches to `brcm,bcm2837-thermal` on `simplebus` after `kldload`; register `+0x04`, valid bit 10 and the device tree coefficients measured against the firmware's reading (1380 samples, within 1.5 °C); 20 of 20 load and unload cycles.
+- [patches/](patches/README.md): FreeBSD tree patches that put the `bcmwd` and `bcmrng` register code behind small interfaces, with an attachment that needs no device tree (0001, 0002), plus an unverified `brcm,bcm2712-pm` match kept apart (0003, not to be sent). Applied and built on 15.1, not run yet.
 
 ### Fixed
 - Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.

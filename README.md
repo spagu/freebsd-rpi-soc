@@ -14,14 +14,14 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Four modules are written: `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng`. The kernel-independent code passes its host tests with 100% line and branch coverage. All four build as modules against 15.1-RELEASE-p7 arm64 GENERIC without warnings, and every symbol they import is in that kernel. No module has been loaded on a board yet, so the table below still shows what stock GENERIC does.
+Four modules are written: `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng`. The kernel-independent code passes its host tests with 100% line and branch coverage. All four build as modules against 15.1-RELEASE-p7 arm64 GENERIC without warnings, and every symbol they import is in that kernel. `rpitemp` has been loaded on a Zero 2 W: 20 of 20 load and unload cycles, readings within 1.5 °C of the firmware's over 1380 samples. No other module has been loaded yet, so the table below still shows what stock GENERIC does.
 
 | Function | Pi 4 | Zero 2 W | Pi 5 |
 | --- | --- | --- | --- |
 | CPU frequency (`powerd(8)`) | works | works | missing |
 | watchdog | works | works | missing |
 | hardware RNG | works | works | missing |
-| temperature | through the firmware; the sensor itself has no driver | the same | no system sensor |
+| temperature | through the firmware; the sensor itself has no driver | through the firmware; `rpitemp` reads the sensor | no system sensor |
 | power domains | no driver | no driver | not looked at |
 
 The Pi 5 column is where the work is. On the other two boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet.
@@ -44,7 +44,7 @@ make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
 
-Sysctls, attachment paths and what is still unverified: [docs/modules.md](docs/modules.md). Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
+Patches for the FreeBSD tree that would let `rpiwdog` and `rpirng` reuse `bcmwd` and `bcmrng`: [patches/README.md](patches/README.md). Sysctls, attachment paths and what is still unverified: [docs/modules.md](docs/modules.md). Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
 
 ## Licence
 
