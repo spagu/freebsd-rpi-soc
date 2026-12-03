@@ -1,0 +1,44 @@
+# Build output
+*.o
+*.ko
+*.kld
+*.debug
+*.full
+export_syms
+machine
+opt_*.h
+*_if.h
+*_if.c
+.depend*
+/driver/*/@
+/driver/*/arm64
+/driver/*/machine
+
+# Host test output
+*.gcda
+*.gcno
+*.gcov
+/tests/build/
+
+# Editor and OS files
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Secrets
+.env
+*.secret
+
+# Claude Code settings, agents and worktrees
+.claude/
+
+# Work planning, kept outside the repository
+BACKLOG.md
+tasks/
+
+# Diagnostic captures from the board, kept outside the repository
+data/
+
+# Draft reports for the FreeBSD project, kept outside the repository
+freebsd-reports/
