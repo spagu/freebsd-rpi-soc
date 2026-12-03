@@ -6,8 +6,11 @@
 # publish its own and the comparison would be with itself.  Then:
 #   - RPISOC_SAMPLES (1000) rounds of hw.rpitemp.temperature, hw.rpitemp.raw
 #     and dev.cpu.0.temperature; every |rpitemp - firmware| <=
-#     RPISOC_TOLERANCE (1.5) degrees C, at most RPISOC_MAX_ERRORS (5)
-#     unreadable rounds;
+#     RPISOC_TOLERANCE degrees C, at most RPISOC_MAX_ERRORS (5)
+#     unreadable rounds.  The default tolerance follows hw.rpitemp.board:
+#     3.0 on the Pi 4, whose AVS sensor alone gives two back-to-back
+#     readings up to 2.5 apart (both through the firmware and through
+#     rpitemp), 1.5 elsewhere;
 #   - which valid bit the raw samples carry: bit 16 or bit 10 (the Pi 4
 #     profile allows both, the Zero 2 W uses 10); a sample with neither is
 #     counted, and at most RPISOC_MAX_ERRORS of them are tolerated;
@@ -25,7 +28,7 @@ toolInit phase4-temp-vs-fw
 
 samples=${RPISOC_SAMPLES:-1000}
 cycles=${RPISOC_CYCLES:-20}
-tolerance=${RPISOC_TOLERANCE:-1.5}
+tolerance=${RPISOC_TOLERANCE:-}
 maxErrors=${RPISOC_MAX_ERRORS:-5}
 sampleDelay=${RPISOC_SAMPLE_DELAY:-0.1}
 cycleDelay=${RPISOC_CYCLE_DELAY:-1}
@@ -38,6 +41,14 @@ rpitempReadable() { readRpitemp >/dev/null; }
 rawReadable() { readRaw >/dev/null; }
 fwReadable() { readFw >/dev/null; }
 hasFwOid() { sysctl -N "$fwOid" >/dev/null 2>&1; }
+
+# boardTolerance BOARD: the default tolerance in degrees C for a profile.
+boardTolerance() {
+	case "$1" in
+	"Raspberry Pi 4 Model B") echo 3.0 ;;
+	*) echo 1.5 ;;
+	esac
+}
 
 # validBits: stdin "a b raw" -> bit16=<n> bit10=<n> neither=<n>
 validBits() {
@@ -52,7 +63,7 @@ validBits() {
 
 needUint RPISOC_SAMPLES "$samples"
 needUint RPISOC_CYCLES "$cycles"
-needNumber RPISOC_TOLERANCE "$tolerance"
+[ -z "$tolerance" ] || needNumber RPISOC_TOLERANCE "$tolerance"
 requireRoot
 
 mustPass "firmware $fwOid exists before rpitemp loads" hasFwOid
@@ -60,7 +71,9 @@ mustPass "rpitemp loads" loadModule rpitemp
 mustPass "hw.rpitemp.temperature readable" rpitempReadable
 mustPass "hw.rpitemp.raw readable" rawReadable
 mustPass "firmware $fwOid readable" fwReadable
-logInfo "profile: $(sysctl -n hw.rpitemp.board 2>/dev/null)"
+board=$(sysctl -n hw.rpitemp.board 2>/dev/null)
+logInfo "profile: $board"
+tolerance=${tolerance:-$(boardTolerance "$board")}
 
 collectSamples "$samples" "$sampleDelay" "$rpisocTmp/rows" \
     readRpitemp readFw readRaw
@@ -93,6 +106,6 @@ fi
 addExtra "samples=$(statField n "$stats") errors=$rpisocSampleErrors"
 addExtra "dMin=$(statField dMin "$stats") dMax=$(statField dMax "$stats")"
 addExtra "dMean=$(statField dMean "$stats") dMaxAbs=$maxAbs"
-addExtra "corr=$(statField corr "$stats") cycles=$cycles"
+addExtra "corr=$(statField corr "$stats") cycles=$cycles tolerance=$tolerance"
 addExtra "bit16=$bit16 bit10=$bit10 validBit=$validBit"
 toolFinish
