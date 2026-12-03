@@ -1,0 +1,579 @@
+bcm2835_rng: export the register code and add an attachment without FDT
+
+What
+  bcmrng's register code moves into functions that take a small
+  description of the mapped block (struct bcm2835_rng_hw: bus space tag,
+  handle and register layout) instead of the softc, and becomes
+  non-static, declared in a new header, bcm2835_rng.h:
+
+    void  bcm2835_rng_hw_start(const struct bcm2835_rng_hw *, bool rbg2x);
+    void  bcm2835_rng_hw_stop(const struct bcm2835_rng_hw *);
+    u_int bcm2835_rng_hw_avail(const struct bcm2835_rng_hw *);
+    void  bcm2835_rng_hw_read(const struct bcm2835_rng_hw *, uint32_t *,
+              u_int count);
+
+  The two layouts, bcm2835_rng_conf (BCM2835) and bcm2838_rng_conf
+  (RNG200), are exported as opaque objects to pass in that structure.
+
+  A second way to attach, for a driver that finds the block by other
+  means than a device tree, takes the caller's device and mapping and
+  runs the same harvesting as the device tree attachment, with the same
+  sysctls under the caller's device:
+
+    int  bcm2835_rng_attach_hw(device_t, const struct bcm2835_rng_hw *,
+             struct bcm2835_rng_softc **);
+    void bcm2835_rng_detach_hw(struct bcm2835_rng_softc *);
+
+Why
+  On a board booted through UEFI/ACPI there is no device tree, so bcmrng
+  never probes, and a loadable module cannot reach its static code.
+  Such a module today has to carry its own copy of these register
+  accesses.
+
+Behaviour of the device tree attachment
+  Unchanged: same compat strings, same register accesses, tunables,
+  sysctl names and harvesting.  Differences:
+  - The sysctl oids are added to a context in the softc (still under the
+    device's sysctl tree) and removed first on detach, so a sysctl
+    handler cannot run on a softc that is being torn down.
+  - Detach drains the harvest callout before stopping the RNG; before,
+    a callout already running could restart it after the stop.
+  - A failed resource allocation in attach returns ENXIO directly;
+    before, it called detach, which read and wrote the control register
+    through the NULL resource.
+
+Tested
+  Build only, nothing loaded: the patched file, together with
+  0001 and a small consumer of every exported function, built as a
+  kernel module against the FreeBSD 15.1 sources on a Raspberry Pi 4,
+  for aarch64 and for armv7, with the kernel's -Werror, also with
+  BCM2835_RNG_DEBUG_REGISTERS defined: no warnings.  The unpatched file
+  builds the same way with no warnings.  Not run on hardware yet.
+
+--- /dev/null
++++ b/sys/arm/broadcom/bcm2835/bcm2835_rng.h
+@@ -0,0 +1,58 @@
++/*-
++ * SPDX-License-Identifier: BSD-2-Clause
++ *
++ * Copyright (c) 2015, 2016, Stephen J. Kiernan
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
++ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
++ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
++ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
++ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
++ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
++ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
++ * SUCH DAMAGE.
++ */
++
++#ifndef _BCM2835_RNG_H_
++#define	_BCM2835_RNG_H_
++
++/* Register layouts; pass one in struct bcm2835_rng_hw. */
++struct bcm_rng_conf;
++extern const struct bcm_rng_conf bcm2835_rng_conf;	/* BCM2835 RNG */
++extern const struct bcm_rng_conf bcm2838_rng_conf;	/* RNG200 */
++
++/*
++ * One RNG block, mapped by the caller.  Callers that do not attach from a
++ * device tree fill this in from their own mapping.
++ */
++struct bcm2835_rng_hw {
++	bus_space_tag_t			bst;
++	bus_space_handle_t		bsh;
++	const struct bcm_rng_conf	*conf;
++};
++
++struct bcm2835_rng_softc;
++
++void	bcm2835_rng_hw_start(const struct bcm2835_rng_hw *hw, bool rbg2x);
++void	bcm2835_rng_hw_stop(const struct bcm2835_rng_hw *hw);
++u_int	bcm2835_rng_hw_avail(const struct bcm2835_rng_hw *hw);
++void	bcm2835_rng_hw_read(const struct bcm2835_rng_hw *hw, uint32_t *buf,
++	    u_int count);
++int	bcm2835_rng_attach_hw(device_t dev, const struct bcm2835_rng_hw *hw,
++	    struct bcm2835_rng_softc **scp);
++void	bcm2835_rng_detach_hw(struct bcm2835_rng_softc *sc);
++
++#endif /* _BCM2835_RNG_H_ */
+--- a/sys/arm/broadcom/bcm2835/bcm2835_rng.c
++++ b/sys/arm/broadcom/bcm2835/bcm2835_rng.c
+@@ -49,6 +49,8 @@
+ #include <dev/random/randomdev.h>
+ #include <dev/random/random_harvestq.h>
+ 
++#include <arm/broadcom/bcm2835/bcm2835_rng.h>
++
+ static device_attach_t bcm2835_rng_attach;
+ static device_detach_t bcm2835_rng_detach;
+ static device_probe_t bcm2835_rng_probe;
+@@ -108,7 +110,7 @@
+ 	/* XXX diag regs */
+ };
+ 
+-static const struct bcm_rng_conf bcm2835_rng_conf = {
++const struct bcm_rng_conf bcm2835_rng_conf = {
+ 	.control_reg		= RNG_CTRL,
+ 	.status_reg		= BCM2835_RNG_STATUS,
+ 	.count_reg		= BCM2835_RNG_STATUS,	/* Same register */
+@@ -122,7 +124,7 @@
+ 	.can_diagnose		= true
+ };
+ 
+-static const struct bcm_rng_conf bcm2838_rng_conf = {
++const struct bcm_rng_conf bcm2838_rng_conf = {
+ 	.control_reg		= RNG_CTRL,
+ 	.status_reg		= BCM2838_RNG_STATUS,
+ 	.count_reg		= BCM2838_RNG_COUNT,
+@@ -141,9 +143,10 @@
+ 	struct resource *	sc_mem_res;
+ 	struct resource *	sc_irq_res;
+ 	void *			sc_intr_hdl;
+-	struct bcm_rng_conf const*	conf;
++	struct bcm2835_rng_hw	sc_hw;
+ 	uint32_t		sc_buf[RNG_FIFO_WORDS];
+ 	struct callout		sc_rngto;
++	struct sysctl_ctx_list	sc_sysctl_ctx;
+ 	int			sc_stall_count;
+ 	int			sc_rbg2x;
+ 	long			sc_underrun;
+@@ -170,39 +173,40 @@
+ }
+ 
+ static __inline uint32_t
+-bcm2835_rng_read4(struct bcm2835_rng_softc *sc, bus_size_t off)
++bcm2835_rng_read4(const struct bcm2835_rng_hw *hw, bus_size_t off)
+ {
+ 
+-	return bus_read_4(sc->sc_mem_res, off);
++	return bus_space_read_4(hw->bst, hw->bsh, off);
+ }
+ 
+ static __inline void
+-bcm2835_rng_read_multi4(struct bcm2835_rng_softc *sc, bus_size_t off,
++bcm2835_rng_read_multi4(const struct bcm2835_rng_hw *hw, bus_size_t off,
+     uint32_t *datap, bus_size_t count)
+ {
+ 
+-	bus_read_multi_4(sc->sc_mem_res, off, datap, count);
++	bus_space_read_multi_4(hw->bst, hw->bsh, off, datap, count);
+ }
+ 
+ static __inline void
+-bcm2835_rng_write4(struct bcm2835_rng_softc *sc, bus_size_t off, uint32_t val)
++bcm2835_rng_write4(const struct bcm2835_rng_hw *hw, bus_size_t off,
++    uint32_t val)
+ {
+ 
+-	bus_write_4(sc->sc_mem_res, off, val);
++	bus_space_write_4(hw->bst, hw->bsh, off, val);
+ }
+ 
+ static void
+-bcm2835_rng_dump_registers(struct bcm2835_rng_softc *sc, struct sbuf *sbp)
++bcm2835_rng_dump_registers(const struct bcm2835_rng_hw *hw, struct sbuf *sbp)
+ {
+ 	uint32_t comblk2_osc, comblk1_osc, jclk_byp_div, val;
+ 	int i;
+ 
+-	if (!sc->conf->can_diagnose)
++	if (!hw->conf->can_diagnose)
+ 	    /* Not implemented. */
+ 	    return;
+ 
+ 	/* Display RNG control register contents */
+-	val = bcm2835_rng_read4(sc, sc->conf->control_reg);
++	val = bcm2835_rng_read4(hw, hw->conf->control_reg);
+ 	sbuf_printf(sbp, "RNG_CTRL (%08x)\n", val);
+ 
+ 	comblk2_osc = (val & RNG_COMBLK2_OSC) >> RNG_COMBLK2_OSC_SHIFT;
+@@ -238,64 +242,85 @@
+ 		sbuf_cat(sbp, "  RNG_RBGEN_BIT: RBG enabled\n");
+ 
+ 	/* Display RNG status register contents */
+-	val = bcm2835_rng_read4(sc, sc->conf->status_reg);
++	val = bcm2835_rng_read4(hw, hw->conf->status_reg);
+ 	sbuf_printf(sbp, "RNG_CTRL (%08x)\n", val);
+ 	sbuf_printf(sbp, "  RND_VAL: %02x\n",
+-	    (val >> sc->conf->count_value_shift) & sc->conf->count_value_mask);
+-	sbuf_printf(sbp, "  RND_WARM_CNT: %05x\n", val & sc->conf->warmup_count);
++	    (val >> hw->conf->count_value_shift) & hw->conf->count_value_mask);
++	sbuf_printf(sbp, "  RND_WARM_CNT: %05x\n", val & hw->conf->warmup_count);
+ 
+ 	/* Display FIFO threshold register contents */
+-	val = bcm2835_rng_read4(sc, RNG_FF_THRES);
++	val = bcm2835_rng_read4(hw, RNG_FF_THRES);
+ 	sbuf_printf(sbp, "RNG_FF_THRES: %05x\n", val & RNG_FF_THRES_MASK);
+ 
+ 	/* Display interrupt mask register contents */
+-	val = bcm2835_rng_read4(sc, sc->conf->intr_mask_reg);
++	val = bcm2835_rng_read4(hw, hw->conf->intr_mask_reg);
+ 	sbuf_printf(sbp, "RNG_INT_MASK: interrupt %s\n",
+-	     ((val & sc->conf->intr_disable_bit) != 0) ? "disabled" : "enabled");
++	     ((val & hw->conf->intr_disable_bit) != 0) ? "disabled" : "enabled");
+ }
+ 
+ static void
+-bcm2835_rng_disable_intr(struct bcm2835_rng_softc *sc)
++bcm2835_rng_disable_intr(const struct bcm2835_rng_hw *hw)
+ {
+ 	uint32_t mask;
+ 
+ 	/* Set the interrupt off bit in the interrupt mask register */
+-	mask = bcm2835_rng_read4(sc, sc->conf->intr_mask_reg);
+-	mask |= sc->conf->intr_disable_bit;
+-	bcm2835_rng_write4(sc, sc->conf->intr_mask_reg, mask);
++	mask = bcm2835_rng_read4(hw, hw->conf->intr_mask_reg);
++	mask |= hw->conf->intr_disable_bit;
++	bcm2835_rng_write4(hw, hw->conf->intr_mask_reg, mask);
+ }
+ 
+-static void
+-bcm2835_rng_start(struct bcm2835_rng_softc *sc)
++/* Start the generator; rbg2x asks for 2X speed where the block has it. */
++void
++bcm2835_rng_hw_start(const struct bcm2835_rng_hw *hw, bool rbg2x)
+ {
+ 	uint32_t ctrl;
+ 
+ 	/* Disable the interrupt */
+-	if (sc->conf->intr_mask_reg)
+-	    bcm2835_rng_disable_intr(sc);
++	if (hw->conf->intr_mask_reg)
++	    bcm2835_rng_disable_intr(hw);
+ 
+ 	/* Set the warmup count */
+-	if (sc->conf->warmup_count > 0)
+-	    bcm2835_rng_write4(sc, sc->conf->status_reg,
+-		    sc->conf->warmup_count);
++	if (hw->conf->warmup_count > 0)
++	    bcm2835_rng_write4(hw, hw->conf->status_reg,
++		    hw->conf->warmup_count);
+ 
+ 	/* Enable the RNG */
+-	ctrl = bcm2835_rng_read4(sc, sc->conf->control_reg);
++	ctrl = bcm2835_rng_read4(hw, hw->conf->control_reg);
+ 	ctrl |= RNG_RBGEN_BIT;
+-	if (sc->sc_rbg2x && sc->conf->allow_2x_mode)
++	if (rbg2x && hw->conf->allow_2x_mode)
+ 		ctrl |= RNG_RBG2X;
+-	bcm2835_rng_write4(sc, sc->conf->control_reg, ctrl);
++	bcm2835_rng_write4(hw, hw->conf->control_reg, ctrl);
+ }
+ 
+-static void
+-bcm2835_rng_stop(struct bcm2835_rng_softc *sc)
++void
++bcm2835_rng_hw_stop(const struct bcm2835_rng_hw *hw)
+ {
+ 	uint32_t ctrl;
+ 
+ 	/* Disable the RNG */
+-	ctrl = bcm2835_rng_read4(sc, sc->conf->control_reg);
++	ctrl = bcm2835_rng_read4(hw, hw->conf->control_reg);
+ 	ctrl &= ~RNG_RBGEN_BIT;
+-	bcm2835_rng_write4(sc, sc->conf->control_reg, ctrl);
++	bcm2835_rng_write4(hw, hw->conf->control_reg, ctrl);
++}
++
++/* Number of words waiting in the FIFO. */
++u_int
++bcm2835_rng_hw_avail(const struct bcm2835_rng_hw *hw)
++{
++	uint32_t hwcount;
++
++	hwcount = bcm2835_rng_read4(hw, hw->conf->count_reg);
++	return ((hwcount >> hw->conf->count_value_shift) &
++	    hw->conf->count_value_mask);
++}
++
++/* Read count words from the FIFO; the caller checks they are there. */
++void
++bcm2835_rng_hw_read(const struct bcm2835_rng_hw *hw, uint32_t *buf,
++    u_int count)
++{
++
++	bcm2835_rng_read_multi4(hw, hw->conf->data_reg, buf, count);
+ }
+ 
+ static void
+@@ -325,7 +350,6 @@
+ bcm2835_rng_harvest(void *arg)
+ {
+ 	uint32_t *dest;
+-	uint32_t hwcount;
+ 	u_int cnt, nread, num_avail, num_words;
+ 	int seen_underrun, num_stalls;
+ 	struct bcm2835_rng_softc *sc = arg;
+@@ -337,9 +361,7 @@
+ 	for (cnt = sizeof(sc->sc_buf) / sizeof(uint32_t); cnt > 0;
+ 	    cnt -= num_words) {
+ 		/* Read count register to find out how many words available */
+-		hwcount = bcm2835_rng_read4(sc, sc->conf->count_reg);
+-		num_avail = (hwcount >> sc->conf->count_value_shift) &
+-		    sc->conf->count_value_mask;
++		num_avail = bcm2835_rng_hw_avail(&sc->sc_hw);
+ 
+ 		/* If we have none... */
+ 		if (num_avail == 0) {
+@@ -348,13 +370,14 @@
+ 				if (num_stalls++ > 0) {
+ 					device_printf(sc->sc_dev,
+ 					    "RNG stalled, disabling device\n");
+-					bcm2835_rng_stop(sc);
++					bcm2835_rng_hw_stop(&sc->sc_hw);
+ 					break;
+ 				} else {
+ 					device_printf(sc->sc_dev,
+ 					    "Too many underruns, resetting\n");
+-					bcm2835_rng_stop(sc);
+-					bcm2835_rng_start(sc);
++					bcm2835_rng_hw_stop(&sc->sc_hw);
++					bcm2835_rng_hw_start(&sc->sc_hw,
++					    sc->sc_rbg2x != 0);
+ 					seen_underrun = 0;
+ 				}
+ 			}
+@@ -367,8 +390,7 @@
+ 
+ 		/* Pull MIN(num_avail, cnt) words from the FIFO */
+ 		num_words = (num_avail > cnt) ? cnt : num_avail;
+-		bcm2835_rng_read_multi4(sc, sc->conf->data_reg, dest,
+-		    num_words);
++		bcm2835_rng_hw_read(&sc->sc_hw, dest, num_words);
+ 		dest += num_words;
+ 		nread += num_words;
+ 	}
+@@ -394,9 +416,9 @@
+ 		return (0);
+ 
+ 	/* Reset the RNG */
+-	bcm2835_rng_stop(sc);
++	bcm2835_rng_hw_stop(&sc->sc_hw);
+ 	sc->sc_rbg2x = rbg2x;
+-	bcm2835_rng_start(sc);
++	bcm2835_rng_hw_start(&sc->sc_hw, sc->sc_rbg2x != 0);
+ 
+ 	return (0);
+ }
+@@ -413,7 +435,7 @@
+ 	if (error != 0)
+ 		return (error);
+ 	sbuf_new_for_sysctl(&sb, NULL, 128, req);
+-	bcm2835_rng_dump_registers(sc, &sb);
++	bcm2835_rng_dump_registers(&sc->sc_hw, &sb);
+         error = sbuf_finish(&sb);
+         sbuf_delete(&sb);
+         return (error);
+@@ -435,20 +457,15 @@
+ 	return (BUS_PROBE_DEFAULT);
+ }
+ 
+-static int
+-bcm2835_rng_attach(device_t dev)
++/*
++ * Start the RNG described by sc->sc_hw and feed random(4) from it.  The
++ * device tree attachment and bcm2835_rng_attach_hw() share this.
++ */
++static void
++bcm2835_rng_init(struct bcm2835_rng_softc *sc)
+ {
+-	struct bcm2835_rng_softc *sc;
+-	struct sysctl_ctx_list *sysctl_ctx;
+-	struct sysctl_oid *sysctl_tree;
+-	int error, rid;
+-
+-	error = 0;
+-	sc = device_get_softc(dev);
+-	sc->sc_dev = dev;
+-
+-	sc->conf = (void const*)ofw_bus_search_compatible(dev, compat_data)->ocd_data;
+-	KASSERT(sc->conf != NULL, ("bcm2835_rng_attach: sc->conf == NULL"));
++	struct sysctl_oid_list *children;
++	int error;
+ 
+ 	sc->sc_stall_count = RNG_STALL_COUNT_DEFAULT;
+ 
+@@ -456,20 +473,11 @@
+ 	callout_init(&sc->sc_rngto, CALLOUT_MPSAFE);
+ 
+ 	TUNABLE_INT_FETCH("bcmrng.stall_count", &sc->sc_stall_count);
+-	if (sc->conf->allow_2x_mode)
++	if (sc->sc_hw.conf->allow_2x_mode)
+ 	    TUNABLE_INT_FETCH("bcmrng.2xspeed", &sc->sc_rbg2x);
+ 
+-	/* Allocate memory resources */
+-	rid = 0;
+-	sc->sc_mem_res = bus_alloc_resource_any(dev, SYS_RES_MEMORY, &rid,
+-	    RF_ACTIVE);
+-	if (sc->sc_mem_res == NULL) {
+-		bcm2835_rng_detach(dev);
+-		return (ENXIO);
+-	}
+-
+ 	/* Start the RNG */
+-	bcm2835_rng_start(sc);
++	bcm2835_rng_hw_start(&sc->sc_hw, sc->sc_rbg2x != 0);
+ 
+ 	/* Dump the registers if booting verbose */
+ 	if (bootverbose) {
+@@ -477,28 +485,32 @@
+ 
+ 		(void) sbuf_new(&sb, NULL, 256,
+ 		    SBUF_AUTOEXTEND | SBUF_INCLUDENUL);
+-		bcm2835_rng_dump_registers(sc, &sb);
++		bcm2835_rng_dump_registers(&sc->sc_hw, &sb);
+ 		sbuf_trim(&sb);
+ 		error = sbuf_finish(&sb);
+ 		if (error == 0)
+-			device_printf(dev, "%s", sbuf_data(&sb));
++			device_printf(sc->sc_dev, "%s", sbuf_data(&sb));
+ 		sbuf_delete(&sb);
+ 	}
+ 
+-	sysctl_ctx = device_get_sysctl_ctx(dev);
+-	sysctl_tree = device_get_sysctl_tree(dev);
+-	SYSCTL_ADD_LONG(sysctl_ctx, SYSCTL_CHILDREN(sysctl_tree), OID_AUTO,
++	/*
++	 * The oids live in our own context, so that they go away before the
++	 * softc does, whoever owns the device.
++	 */
++	sysctl_ctx_init(&sc->sc_sysctl_ctx);
++	children = SYSCTL_CHILDREN(device_get_sysctl_tree(sc->sc_dev));
++	SYSCTL_ADD_LONG(&sc->sc_sysctl_ctx, children, OID_AUTO,
+ 	    "underrun", CTLFLAG_RD, &sc->sc_underrun,
+ 	    "Number of FIFO underruns");
+-	if (sc->conf->allow_2x_mode)
+-		SYSCTL_ADD_PROC(sysctl_ctx, SYSCTL_CHILDREN(sysctl_tree), OID_AUTO,
++	if (sc->sc_hw.conf->allow_2x_mode)
++		SYSCTL_ADD_PROC(&sc->sc_sysctl_ctx, children, OID_AUTO,
+ 			"2xspeed", CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_NEEDGIANT, sc, 0,
+ 			sysctl_bcm2835_rng_2xspeed, "I", "Enable RBG 2X SPEED");
+-	SYSCTL_ADD_INT(sysctl_ctx, SYSCTL_CHILDREN(sysctl_tree), OID_AUTO,
++	SYSCTL_ADD_INT(&sc->sc_sysctl_ctx, children, OID_AUTO,
+ 	    "stall_count", CTLFLAG_RW, &sc->sc_stall_count,
+ 	    RNG_STALL_COUNT_DEFAULT, "Number of underruns to assume RNG stall");
+ #ifdef BCM2835_RNG_DEBUG_REGISTERS
+-	SYSCTL_ADD_PROC(sysctl_ctx, SYSCTL_CHILDREN(sysctl_tree), OID_AUTO,
++	SYSCTL_ADD_PROC(&sc->sc_sysctl_ctx, children, OID_AUTO,
+ 	    "dumpregs", CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_NEEDGIANT, sc, 0,
+ 	    sysctl_bcm2835_rng_dump, "S", "Dump RNG registers");
+ #endif
+@@ -508,6 +520,47 @@
+ 	 * hardware RNG plenty of time to generate the first random bytes.
+ 	 */
+ 	callout_reset(&sc->sc_rngto, hz, bcm2835_rng_harvest, sc);
++}
++
++/* Undo bcm2835_rng_init(), in reverse order. */
++static void
++bcm2835_rng_fini(struct bcm2835_rng_softc *sc)
++{
++
++	/* Remove the sysctls, which can restart the RNG */
++	sysctl_ctx_free(&sc->sc_sysctl_ctx);
++
++	/* Drain the callout, which can restart the RNG too */
++	callout_drain(&sc->sc_rngto);
++
++	/* Stop the RNG */
++	bcm2835_rng_hw_stop(&sc->sc_hw);
++}
++
++static int
++bcm2835_rng_attach(device_t dev)
++{
++	struct bcm2835_rng_softc *sc;
++	int rid;
++
++	sc = device_get_softc(dev);
++	sc->sc_dev = dev;
++
++	sc->sc_hw.conf = (void const*)ofw_bus_search_compatible(dev,
++	    compat_data)->ocd_data;
++	KASSERT(sc->sc_hw.conf != NULL,
++	    ("bcm2835_rng_attach: sc->sc_hw.conf == NULL"));
++
++	/* Allocate memory resources */
++	rid = 0;
++	sc->sc_mem_res = bus_alloc_resource_any(dev, SYS_RES_MEMORY, &rid,
++	    RF_ACTIVE);
++	if (sc->sc_mem_res == NULL)
++		return (ENXIO);
++	sc->sc_hw.bst = rman_get_bustag(sc->sc_mem_res);
++	sc->sc_hw.bsh = rman_get_bushandle(sc->sc_mem_res);
++
++	bcm2835_rng_init(sc);
+ 
+ 	return (0);
+ }
+@@ -519,19 +572,47 @@
+ 
+ 	sc = device_get_softc(dev);
+ 
+-	/* Stop the RNG */
+-	bcm2835_rng_stop(sc);
+-
+-	/* Drain the callout it */
+-	callout_drain(&sc->sc_rngto);
++	bcm2835_rng_fini(sc);
+ 
+ 	/* Release memory resource */
+-	if (sc->sc_mem_res != NULL)
+-		bus_release_resource(dev, SYS_RES_MEMORY, 0, sc->sc_mem_res);
++	bus_release_resource(dev, SYS_RES_MEMORY, 0, sc->sc_mem_res);
++
++	return (0);
++}
++
++/*
++ * Attachment without a device tree: the caller has mapped the RNG block,
++ * chosen its layout and owns the device, under whose sysctl tree the
++ * bcmrng oids appear.
++ */
++int
++bcm2835_rng_attach_hw(device_t dev, const struct bcm2835_rng_hw *hw,
++    struct bcm2835_rng_softc **scp)
++{
++	struct bcm2835_rng_softc *sc;
++
++	KASSERT(dev != NULL, ("bcm2835_rng_attach_hw: dev == NULL"));
++	KASSERT(hw->conf != NULL, ("bcm2835_rng_attach_hw: conf == NULL"));
++
++	sc = malloc(sizeof(*sc), M_DEVBUF, M_WAITOK | M_ZERO);
++	sc->sc_dev = dev;
++	sc->sc_hw = *hw;
++
++	bcm2835_rng_init(sc);
+ 
++	*scp = sc;
+ 	return (0);
+ }
+ 
++/* Undo bcm2835_rng_attach_hw(). */
++void
++bcm2835_rng_detach_hw(struct bcm2835_rng_softc *sc)
++{
++
++	bcm2835_rng_fini(sc);
++	free(sc, M_DEVBUF);
++}
++
+ static device_method_t bcm2835_rng_methods[] = {
+ 	/* Device interface */
+ 	DEVMETHOD(device_probe,		bcm2835_rng_probe),
