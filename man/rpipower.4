@@ -135,13 +135,35 @@ The
 driver was written by
 .An spagu .
 .Sh CAVEATS
-The module builds, but it has not been loaded on a board.
-Nothing in this page about its runtime behaviour is verified on a board.
+The module has been loaded only on a Zero 2 W; on the Pi 4 its runtime
+behaviour is not verified.
 .Pp
-That the device tree's power domain index equals the firmware device id
-used here is not verified.
+The domain index in the device tree's
+.Li power-domains
+references is not the firmware device id used here.
+The module takes only the presence of the
+.Li raspberrypi,bcm2835-power
+node from the device tree, never an index.
 The firmware tags are those of the vendor's property interface; the
 domain tags of the newer interface are not used.
+.Pp
+The state the firmware reports is its own record, not whether a
+peripheral is in use: on the Zero 2 W it reports
+.Li i2c1 ,
+.Li uart0
+and
+.Li uart1
+off while those blocks work.
+The firmware tested there ignores a switch of
+.Li uart1 ,
+.Li i2c0 ,
+.Li i2c1 ,
+.Li i2c2 ,
+.Li spi
+and
+.Li ccp2tx :
+the state stays off and the write fails with
+.Er EIO .
 .Pp
 Switching a domain off stops the peripheral behind it.
 Only the SD card is protected; switching off the console UART, the USB host

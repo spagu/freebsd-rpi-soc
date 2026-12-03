@@ -9,12 +9,14 @@
  * one, and the restore-on-unload decision.  Kernel-independent (host
  * tests).
  *
- * What a "domain" is here [R: the vendor's "Mailbox property interface"
- * page; U: that the device tree's raspberrypi,bcm2835-power domain index
- * equals this firmware device id, which the permitted sources do not
- * show.  Check: the firmware's own answer, GET_POWER_STATE for each id,
- * against the peripherals of the board that stop answering when the id
- * is switched off, on a board where that is safe].  The vendor page
+ * What a "domain" is here: a firmware device id [R: the vendor's
+ * "Mailbox property interface" page].  It is not the index in the device
+ * tree's power-domains references [M: on the Zero 2 W the usb node names
+ * index 6 and the dsi nodes 17 and 18, while the firmware's USB device
+ * is id 3 and it reports ids above 10 as absent; R: the tree's
+ * sys/contrib/device-tree/include/dt-bindings/power/raspberrypi-power.h
+ * numbers a different firmware interface].  So the module takes no index
+ * from the device tree, only the presence of the node.  The vendor page
  * defines GET_POWER_STATE, SET_POWER_STATE and GET_TIMING by device id
  * and does not define GET_DOMAIN_STATE/SET_DOMAIN_STATE, so those are
  * not used.
