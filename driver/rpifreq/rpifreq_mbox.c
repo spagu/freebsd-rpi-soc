@@ -10,11 +10,12 @@
  * protocol is rpifreq_mbox_hw.c, the message format rpifreq_prop.c.
  *
  * The buffer is below 4 GiB and 16-byte aligned.  Its bus address is its
- * physical address: the firmware node has an empty dma-ranges [R: Linux
- * bcm2712-rpi.dtsi].  The CPU caches are written back and invalidated
- * before the request and invalidated after the reply; whether the
- * firmware is coherent with them is unknown [U: a wrong reply or a
- * stale buffer would show as EIO from the first exchange at attach].
+ * physical address [U: rpifreq_fw.c says how to check; until then the
+ * client runs only with hw.rpifreq.mailbox=1].  The CPU caches are
+ * written back and invalidated before the request and invalidated
+ * after the reply; whether the firmware is coherent with them is
+ * unknown [U: a wrong reply or a stale buffer would show as EIO from
+ * the first exchange at attach].
  */
 
 #include <sys/param.h>

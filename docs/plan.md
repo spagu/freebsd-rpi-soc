@@ -45,7 +45,7 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, with shared profiles in
 | --- | --- | --- |
 | The temperature register read by the fan module is safe to read from a second module | phase 1 runs beside the fan | 1 |
 | The Pi 5 offers a way to change the CPU frequency that a module can reach under ACPI | without it phase 2 has nothing to build on | 0 |
-| The Pi 5's watchdog and RNG are the blocks the existing drivers know | it decides between an attachment and a driver | settled [R]: same register layouts (`brcm,bcm2712-pm`, `brcm,bcm2711-rng200`); the tree drivers still cannot attach without a device tree |
+| The Pi 5's watchdog and RNG are the blocks the existing drivers know | it decides between an attachment and a driver | 0: the firmware's own device tree on the boot partition; `rpiwdog` and `rpirng` follow the tree drivers' layouts until then |
 | A module can attach an existing device-tree driver's code to a device it creates itself | otherwise each attachment is a patch for the tree | 0, 3 |
 
 ## Related repositories
@@ -62,5 +62,6 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, with shared profiles in
 
 - A repository of its own, apart from the RP1 drivers: different chip, and the Pi 4 and Zero 2 W have no RP1.
 - `rpiwdog` and `rpirng` carry their own register code. The tree's `bcmwd` and `bcmrng` know the blocks, but they attach only from a device tree and keep their code static, so reusing them needs a tree change; that change is a later patch, after which these modules can become attachments.
-- `rpifreq` uses the tree's firmware driver when one is attached, and otherwise its own mailbox client.
+- `rpifreq` uses the tree's firmware driver when one is attached; its own mailbox client is off unless `hw.rpifreq.mailbox=1`, until phase 0 confirms the mailbox address and the bus address of its buffer.
+- Register facts in the code come from the FreeBSD tree (`bcm2835_wdog.c`, `bcm2835_rng.c`, `bcm2835_mbox.c`, `bcm2835_firmware.h`). Pi 5 block addresses other than the temperature sensor's are [U] until phase 0 reads them from the firmware's device tree.
 - Power domains: no module until something in FreeBSD consumes them.

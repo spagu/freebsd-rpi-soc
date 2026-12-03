@@ -31,6 +31,11 @@ static SYSCTL_NODE(_hw, OID_AUTO, rpifreq, CTLFLAG_RD | CTLFLAG_MPSAFE, 0,
 SYSCTL_UINT(_hw_rpifreq, OID_AUTO, step_mhz, CTLFLAG_RDTUN,
     &rpifreqStepMhz, 0, "Spacing of the frequency levels, MHz");
 
+int rpifreqMailboxAllowed = 0;
+SYSCTL_INT(_hw_rpifreq, OID_AUTO, mailbox, CTLFLAG_RDTUN,
+    &rpifreqMailboxAllowed, 0,
+    "Allow the own mailbox client when no firmware device is attached");
+
 SYSCTL_STRING(_hw_rpifreq, OID_AUTO, route, CTLFLAG_RD, rpifreqRouteName,
     sizeof(rpifreqRouteName), "Firmware route in use: firmware or mailbox");
 

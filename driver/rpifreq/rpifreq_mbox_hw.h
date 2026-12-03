@@ -10,10 +10,10 @@
  * poll limit are injected so tests can simulate FULL, EMPTY, timeouts
  * and replies on the wrong channel.  Kernel-independent.
  *
- * Registers, byte offsets from the block base [R: Linux
- * drivers/mailbox/bcm2835-mailbox.c]: MAIL0_RD 0x00 (firmware to ARM),
- * MAIL0_STA 0x18, MAIL1_WRT 0x20 (ARM to firmware), MAIL1_STA 0x38.
- * Status bit 31 is FULL, bit 30 is EMPTY.  A word carries the data in
+ * Registers, byte offsets from the block base [R: FreeBSD
+ * bcm2835_mbox.c]: READ 0x00 (firmware to ARM), STATUS 0x18, WRITE 0x20
+ * (ARM to firmware).  Status bit 31 is FULL, bit 30 is EMPTY; as in the
+ * tree, FULL is polled in STATUS before a write.  A word carries the data in
  * bits 31:4 (a 16-byte aligned bus address) and the channel in 3:0.
  */
 
@@ -32,7 +32,6 @@
 #define	RPIFREQ_MBOX_MAIL0_RD	(0x00 / 4)
 #define	RPIFREQ_MBOX_MAIL0_STA	(0x18 / 4)
 #define	RPIFREQ_MBOX_MAIL1_WRT	(0x20 / 4)
-#define	RPIFREQ_MBOX_MAIL1_STA	(0x38 / 4)
 
 #define	RPIFREQ_MBOX_FULL	0x80000000u
 #define	RPIFREQ_MBOX_EMPTY	0x40000000u

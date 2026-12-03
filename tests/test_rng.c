@@ -18,175 +18,130 @@
 
 static volatile uint32_t regs[REGS_WORDS];
 
-/* A block with `ctrl` set, a running warm-up and `fifo` words ready. */
+/* A block with `ctrl` set and `fifo` words ready. */
 static void
 setBlock(uint32_t ctrl, unsigned int fifo)
 {
 
 	memset((void *)regs, 0, sizeof(regs));
 	regs[RPIRNG_CTRL] = ctrl;
-	regs[RPIRNG_BIT_COUNT] = 0x1000;
 	regs[RPIRNG_FIFO_COUNT] = fifo;
 	regs[RPIRNG_FIFO_DATA] = DATA_WORD;
 }
 
 static void
-testInit(void)
+testRegisters(void)
+{
+
+	CHECK(RPIRNG_CTRL == 0);
+	CHECK(RPIRNG_FIFO_DATA == 8);
+	CHECK(RPIRNG_FIFO_COUNT == 9);
+	CHECK(RPIRNG_CTRL_RBGEN == 1U);
+	CHECK(RPIRNG_FIFO_COUNT_MASK == 0xffU);
+	CHECK(RPIRNG_STALL_COUNT == 10U);
+}
+
+static void
+testStartRestore(void)
 {
 	uint32_t ctrl;
 
-	/* Disabled block: threshold, FIFO threshold, divider, all bits. */
-	setBlock(0, 0);
-	rpirngHwInit(regs);
-	CHECK(regs[RPIRNG_BIT_COUNT_THRESHOLD] == RPIRNG_INIT_BIT_THRESHOLD);
-	CHECK(regs[RPIRNG_FIFO_COUNT] ==
-	    (RPIRNG_INIT_FIFO_THRESHOLD << RPIRNG_FIFO_THRESHOLD_SHIFT));
-	CHECK(regs[RPIRNG_CTRL] ==
-	    ((RPIRNG_INIT_DIV << RPIRNG_CTRL_DIV_SHIFT) | 0x1fffU));
-	CHECK(RPIRNG_CTRL_RBGEN_MASK == 0x1fffU);
-
-	/* Enabled block: nothing is written. */
-	setBlock(0x00000001U, 5);
-	regs[RPIRNG_BIT_COUNT_THRESHOLD] = 0x77;
-	rpirngHwInit(regs);
-	CHECK(regs[RPIRNG_CTRL] == 0x00000001U);
-	CHECK(regs[RPIRNG_BIT_COUNT_THRESHOLD] == 0x77);
-	CHECK(regs[RPIRNG_FIFO_COUNT] == 5);
-
-	/* Save and restore. */
-	setBlock(0x2005U, 0);
+	setBlock(0xa0000002U, 0);
 	ctrl = rpirngHwCtrl(regs);
-	CHECK(ctrl == 0x2005U);
-	rpirngHwInit(regs);
+	CHECK(ctrl == 0xa0000002U);
+	rpirngHwStart(regs);
+	CHECK(regs[RPIRNG_CTRL] == 0xa0000003U);
+	rpirngHwStart(regs);
+	CHECK(regs[RPIRNG_CTRL] == 0xa0000003U);
 	rpirngHwRestore(regs, ctrl);
-	CHECK(regs[RPIRNG_CTRL] == 0x2005U);
+	CHECK(regs[RPIRNG_CTRL] == 0xa0000002U);
+	CHECK(regs[RPIRNG_FIFO_COUNT] == 0);
 }
 
 static void
-testFailed(void)
+testCountZero(void)
 {
+	struct rpirngStat stat;
+	unsigned char buf[4] = { 1, 2, 3, 4 };
 
-	setBlock(0, 0);
-	CHECK(rpirngHwFailed(regs) == 0);
-	regs[RPIRNG_STATUS] = RPIRNG_STATUS_LOCKOUT;
-	CHECK(rpirngHwFailed(regs) == 1);
-	regs[RPIRNG_STATUS] = RPIRNG_STATUS_NIST_FAIL;
-	CHECK(rpirngHwFailed(regs) == 1);
-	regs[RPIRNG_STATUS] = 0x00000010U;
-	CHECK(rpirngHwFailed(regs) == 0);
-}
-
-static void
-testReset(void)
-{
-
-	/* Enable bits and divider kept. */
-	setBlock((3U << RPIRNG_CTRL_DIV_SHIFT) | 0x0155U, 0);
-	regs[RPIRNG_STATUS] = RPIRNG_STATUS_LOCKOUT;
-	regs[RPIRNG_RNG_RESET] = 0x10;
-	regs[RPIRNG_RBG_RESET] = 0x20;
-	rpirngHwReset(regs);
-	CHECK(regs[RPIRNG_STATUS] == 0xffffffffU);
-	CHECK((regs[RPIRNG_RNG_RESET] & RPIRNG_RESET_BIT) == 0);
-	CHECK((regs[RPIRNG_RBG_RESET] & RPIRNG_RESET_BIT) == 0);
-	CHECK(regs[RPIRNG_RNG_RESET] == 0x10);
-	CHECK(regs[RPIRNG_RBG_RESET] == 0x20);
-	CHECK(regs[RPIRNG_CTRL] == ((3U << RPIRNG_CTRL_DIV_SHIFT) | 0x0155U));
-
-	/* No enable bits before: all 13 afterwards. */
-	setBlock(2U << RPIRNG_CTRL_DIV_SHIFT, 0);
-	rpirngHwReset(regs);
-	CHECK(regs[RPIRNG_CTRL] == ((2U << RPIRNG_CTRL_DIV_SHIFT) | 0x1fffU));
+	setBlock(3, 5);
+	memset(&stat, 0, sizeof(stat));
+	stat.emptyRun = 4;
+	CHECK(rpirngHwRead(regs, buf, 0, &stat) == 0);
+	CHECK(stat.bytes == 0 && stat.empty == 0 && stat.resets == 0);
+	CHECK(stat.emptyRun == 4);
+	CHECK(regs[RPIRNG_CTRL] == 3 && buf[0] == 1);
 }
 
 static void
 testRead(void)
 {
-	struct rpirngStat st;
+	struct rpirngStat stat;
 	unsigned char buf[16];
-	unsigned char want[4];
-	unsigned int n, i;
-	static const unsigned int sizes[] = { 1, 2, 3, 5, 7 };
-	uint32_t word = DATA_WORD;
 
-	memcpy(want, &word, sizeof(want));
+	/* Whole words, FIFO holds more than asked. */
+	setBlock(1, 9);
+	memset(&stat, 0, sizeof(stat));
+	stat.emptyRun = 3;
+	CHECK(rpirngHwRead(regs, buf, 8, &stat) == 8);
+	CHECK(stat.bytes == 8 && stat.emptyRun == 0);
+	CHECK(memcmp(buf, "\x11\x22\x33\x44\x11\x22\x33\x44", 8) == 0);
 
-	/* Count 0 touches nothing, even a failed block. */
-	setBlock(0x1fffU, 4);
-	regs[RPIRNG_STATUS] = RPIRNG_STATUS_LOCKOUT;
-	memset(&st, 0, sizeof(st));
-	CHECK(rpirngHwRead(regs, buf, 0, &st) == 0);
-	CHECK(st.bytes == 0 && st.resets == 0 && st.empty == 0);
-	CHECK(regs[RPIRNG_STATUS] == RPIRNG_STATUS_LOCKOUT);
+	/* Partial last word: only the bytes needed. */
+	memset(buf, 0xee, sizeof(buf));
+	CHECK(rpirngHwRead(regs, buf, 6, &stat) == 6);
+	CHECK(stat.bytes == 14);
+	CHECK(memcmp(buf, "\x11\x22\x33\x44\x11\x22", 6) == 0);
+	CHECK(buf[6] == 0xee);
 
-	/* Failed status: reset and count. */
-	CHECK(rpirngHwRead(regs, buf, 4, &st) == 0);
-	CHECK(st.resets == 1 && st.empty == 0 && st.bytes == 0);
-	CHECK(regs[RPIRNG_STATUS] == 0xffffffffU);
+	/* FIFO holds less than asked. */
+	setBlock(1, 2);
+	CHECK(rpirngHwRead(regs, buf, 16, &stat) == 8);
+	CHECK(stat.bytes == 22);
 
-	/* Warm-up not done: at the limit and below. */
-	setBlock(0x1fffU, 4);
-	memset(&st, 0, sizeof(st));
-	regs[RPIRNG_BIT_COUNT] = RPIRNG_WARMUP_BITS;
-	CHECK(rpirngHwRead(regs, buf, 4, &st) == 0);
-	regs[RPIRNG_BIT_COUNT] = 0;
-	CHECK(rpirngHwRead(regs, buf, 4, &st) == 0);
-	CHECK(st.empty == 2 && st.bytes == 0);
+	/* Count bits above the mask are ignored. */
+	setBlock(1, 0x100U | 1U);
+	CHECK(rpirngHwRead(regs, buf, 16, &stat) == 4);
+	CHECK(stat.empty == 0 && stat.resets == 0);
+}
 
-	/* One bit past the limit delivers. */
-	regs[RPIRNG_BIT_COUNT] = RPIRNG_WARMUP_BITS + 1;
-	CHECK(rpirngHwRead(regs, buf, 4, &st) == 4);
-	CHECK(memcmp(buf, want, 4) == 0);
+static void
+testStall(void)
+{
+	struct rpirngStat stat;
+	unsigned char buf[4];
+	unsigned int i;
 
-	/* FIFO empty. */
-	setBlock(0x1fffU, 0);
-	memset(&st, 0, sizeof(st));
-	CHECK(rpirngHwRead(regs, buf, 4, &st) == 0);
-	CHECK(st.empty == 1 && st.bytes == 0);
-
-	/* Limited by the FIFO count; upper bits are the threshold. */
-	setBlock(0x1fffU, (2U << RPIRNG_FIFO_THRESHOLD_SHIFT) | 2U);
-	memset(&st, 0, sizeof(st));
-	memset(buf, 0xaa, sizeof(buf));
-	CHECK(rpirngHwRead(regs, buf, 16, &st) == 8);
-	CHECK(memcmp(buf, want, 4) == 0 && memcmp(buf + 4, want, 4) == 0);
-	CHECK(buf[8] == 0xaa);
-	CHECK(st.bytes == 8);
-
-	/* Limited by the requested bytes. */
-	setBlock(0x1fffU, 10);
-	memset(&st, 0, sizeof(st));
-	CHECK(rpirngHwRead(regs, buf, 8, &st) == 8);
-	CHECK(st.bytes == 8);
-
-	/* Partial last word: only the bytes asked for, guard intact. */
-	for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
-		n = sizes[i];
-		setBlock(0x1fffU, 10);
-		memset(&st, 0, sizeof(st));
-		memset(buf, 0xaa, sizeof(buf));
-		CHECK(rpirngHwRead(regs, buf, n, &st) == n);
-		CHECK(memcmp(buf, want, n < 4 ? n : 4) == 0);
-		CHECK(n < 5 || memcmp(buf + 4, want, n - 4) == 0);
-		CHECK(buf[n] == 0xaa);
-		CHECK(st.bytes == n);
+	setBlock(0x101U, 0);
+	memset(&stat, 0, sizeof(stat));
+	for (i = 1; i < RPIRNG_STALL_COUNT; i++) {
+		CHECK(rpirngHwRead(regs, buf, 4, &stat) == 0);
+		CHECK(stat.emptyRun == i && stat.resets == 0);
 	}
+	regs[RPIRNG_CTRL] = 0x100U;	/* RBGEN dropped by hand */
+	CHECK(rpirngHwRead(regs, buf, 4, &stat) == 0);
+	CHECK(stat.resets == 1 && stat.emptyRun == 0);
+	CHECK(stat.empty == RPIRNG_STALL_COUNT);
+	CHECK(regs[RPIRNG_CTRL] == 0x101U);	/* stopped, started */
 
-	/* Bytes accumulate over reads. */
-	setBlock(0x1fffU, 10);
-	memset(&st, 0, sizeof(st));
-	CHECK(rpirngHwRead(regs, buf, 3, &st) == 3);
-	CHECK(rpirngHwRead(regs, buf, 4, &st) == 4);
-	CHECK(st.bytes == 7);
+	/* A good read breaks the run. */
+	for (i = 0; i < RPIRNG_STALL_COUNT - 1; i++)
+		(void)rpirngHwRead(regs, buf, 4, &stat);
+	regs[RPIRNG_FIFO_COUNT] = 1;
+	CHECK(rpirngHwRead(regs, buf, 4, &stat) == 4);
+	regs[RPIRNG_FIFO_COUNT] = 0;
+	(void)rpirngHwRead(regs, buf, 4, &stat);
+	CHECK(stat.resets == 1 && stat.emptyRun == 1);
 }
 
 int
 main(void)
 {
 
-	testInit();
-	testFailed();
-	testReset();
+	testRegisters();
+	testStartRestore();
+	testCountZero();
 	testRead();
+	testStall();
 	return (CHECK_DONE("test_rng"));
 }

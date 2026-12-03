@@ -8,15 +8,14 @@
  * Registers of the power management block's watchdog.  Offsets are
  * from the start of the block (wdogBase in the board profile).
  *
- * [R] bcm2835_wdt.c (rpi-6.12.y): PM_RSTC 0x1c, PM_RSTS 0x20,
- *     PM_WDOG 0x24, password 0x5a000000, timer mask 0x000fffff in
- *     1/65536 s, WRCFG clear 0xffffffcf, full reset 0x20, stop 0x102.
- * [R] bcm2835-pm.c hands the watchdog child the block's base (reg-name
- *     "pm") for brcm,bcm2835-pm and brcm,bcm2712-pm alike, and
- *     bcm2835_wdt.c has no per-SoC branch: the layout is the same.
- * [R] FreeBSD bcm2835_wdog.c reads the same registers at 0x00/0x04/0x08
- *     from a base 0x1c higher (UPSTREAM_DTB_REGS_OFFSET): offset 0x1c
- *     of the block, as here.
+ * [R] FreeBSD bcm2835_wdog.c: RSTC, RSTS and WDOG at 0x00, 0x04, 0x08
+ *     from a base 0x1c into the power management block
+ *     (UPSTREAM_DTB_REGS_OFFSET), so 0x1c, 0x20, 0x24 here; password
+ *     0x5a in bits 31:24; timer mask 0x000fffff, seconds << 16; WRCFG
+ *     clear 0xffffffcf, full reset 0x20, stop value 0x102.
+ * [U] The Pi 5's block has this layout.  Check: the compatible string of
+ *     the power management node in the device tree the Pi 5's firmware
+ *     leaves on the boot partition, and RSTC read back before arming.
  */
 
 #ifndef _RPIWDOG_REG_H_

@@ -28,7 +28,7 @@ rpifreqMboxSend(const struct rpifreqMboxHw *hw, uint32_t chan, uint32_t addr)
 		return (EINVAL);
 
 	for (i = 0; i < hw->pollLimit; i++) {
-		if ((hw->regs[RPIFREQ_MBOX_MAIL1_STA] &
+		if ((hw->regs[RPIFREQ_MBOX_MAIL0_STA] &
 		    RPIFREQ_MBOX_FULL) == 0) {
 			hw->regs[RPIFREQ_MBOX_MAIL1_WRT] = addr | chan;
 			return (0);

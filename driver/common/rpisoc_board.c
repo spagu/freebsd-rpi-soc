@@ -5,10 +5,13 @@
  */
 
 /*
- * The board profiles.  Every number has its source in docs/background.md;
- * the Pi 5 addresses are the Linux device tree's (bcm2712-ds.dtsi), with
- * the soc bus at 0x10_0000_0000, and the conversion coefficients are
- * the thermal-zones "coefficients" of each board's device tree.
+ * The board profiles.  The source and mark of every number is in
+ * docs/modules.md.  Pi 5: the temperature block and its conversion are
+ * the ones rp1fan reads on this board [M]; the other Pi 5 addresses
+ * are unconfirmed [U] until read from the device tree the firmware
+ * leaves on the boot partition.  Pi 4 and Zero 2 W: the coefficients
+ * are each board's device tree "coefficients" (rpitemp reads the
+ * property itself and uses these only when it is missing).
  */
 
 #ifdef _KERNEL

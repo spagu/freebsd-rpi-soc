@@ -72,6 +72,7 @@ int	rpifreqFwSetClockRate(struct rpifreqFw *fw, uint32_t hz,
 
 /* rpifreq_sysctl.c: hw.rpifreq. */
 extern uint32_t rpifreqStepMhz;		/* hw.rpifreq.step_mhz, tunable */
+extern int rpifreqMailboxAllowed;	/* hw.rpifreq.mailbox, tunable */
 void	rpifreqSysctlSetRoute(const char *name);
 
 #endif /* _RPIFREQ_VAR_H_ */

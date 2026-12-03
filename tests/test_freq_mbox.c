@@ -38,7 +38,7 @@ delayFw(void *arg, uint32_t us)
 	if (++delayCalls < delayAfter)
 		return;
 	if (mode == MODE_UNFULL)
-		regs[RPIFREQ_MBOX_MAIL1_STA] = 0;
+		regs[RPIFREQ_MBOX_MAIL0_STA] &= ~RPIFREQ_MBOX_FULL;
 	else if (mode == MODE_REPLY) {
 		regs[RPIFREQ_MBOX_MAIL0_STA] = 0;
 		regs[RPIFREQ_MBOX_MAIL0_RD] = replyWord;
@@ -54,7 +54,6 @@ setup(enum mode m, uint32_t after)
 	regs[RPIFREQ_MBOX_MAIL0_RD] = 0;
 	regs[RPIFREQ_MBOX_MAIL0_STA] = RPIFREQ_MBOX_EMPTY;
 	regs[RPIFREQ_MBOX_MAIL1_WRT] = 0;
-	regs[RPIFREQ_MBOX_MAIL1_STA] = 0;
 	hw.regs = regs;
 	hw.pollLimit = 5;
 	hw.delayUs = delayFw;
@@ -78,21 +77,21 @@ testSend(void)
 
 	/* Full, then cleared by the second delay: written. */
 	setup(MODE_UNFULL, 2);
-	regs[RPIFREQ_MBOX_MAIL1_STA] = RPIFREQ_MBOX_FULL;
+	regs[RPIFREQ_MBOX_MAIL0_STA] = RPIFREQ_MBOX_FULL | RPIFREQ_MBOX_EMPTY;
 	CHECK(rpifreqMboxSend(&hw, CHAN, ADDR) == 0);
 	CHECK(delayCalls == 2 && lastArg == 0x1234);
 	CHECK(regs[RPIFREQ_MBOX_MAIL1_WRT] == (ADDR | CHAN));
 
 	/* Full for good: timeout after pollLimit pauses, nothing written. */
 	setup(MODE_NONE, 1);
-	regs[RPIFREQ_MBOX_MAIL1_STA] = RPIFREQ_MBOX_FULL;
+	regs[RPIFREQ_MBOX_MAIL0_STA] = RPIFREQ_MBOX_FULL | RPIFREQ_MBOX_EMPTY;
 	CHECK(rpifreqMboxSend(&hw, CHAN, ADDR) == ETIMEDOUT);
 	CHECK(delayCalls == 5 && regs[RPIFREQ_MBOX_MAIL1_WRT] == 0);
 
 	/* Same without a delay callback. */
 	setup(MODE_NONE, 1);
 	hw.delayUs = NULL;
-	regs[RPIFREQ_MBOX_MAIL1_STA] = RPIFREQ_MBOX_FULL;
+	regs[RPIFREQ_MBOX_MAIL0_STA] = RPIFREQ_MBOX_FULL | RPIFREQ_MBOX_EMPTY;
 	CHECK(rpifreqMboxSend(&hw, CHAN, ADDR) == ETIMEDOUT);
 	CHECK(delayCalls == 0);
 
@@ -188,7 +187,7 @@ testCall(void)
 
 	/* Send fails: mailbox stays full. */
 	setup(MODE_NONE, 1);
-	regs[RPIFREQ_MBOX_MAIL1_STA] = RPIFREQ_MBOX_FULL;
+	regs[RPIFREQ_MBOX_MAIL0_STA] = RPIFREQ_MBOX_FULL | RPIFREQ_MBOX_EMPTY;
 	CHECK(rpifreqMboxCall(&hw, CHAN, ADDR) == ETIMEDOUT);
 
 	/* Recv fails: no reply ever. */

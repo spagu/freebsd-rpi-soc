@@ -5,7 +5,7 @@
  */
 
 /*
- * The hw.rpirng sysctl tree: bytes delivered, resets, empty reads.
+ * The hw.rpirng sysctl tree: bytes delivered, restarts, empty reads.
  * Created after the source is registered and removed before it is
  * deregistered.  The counters are 64-bit and aligned, read without the
  * mutex.
@@ -37,7 +37,7 @@ rpirngSysctlAttach(struct rpirngSoftc *sc)
 	    "Bytes delivered to random(4)");
 	SYSCTL_ADD_U64(&sc->sysctlCtx, SYSCTL_CHILDREN(node), OID_AUTO,
 	    "resets", CTLFLAG_RD, &sc->stat.resets, 0,
-	    "Resets after a failed test or lockout");
+	    "Stops and restarts after a stall");
 	SYSCTL_ADD_U64(&sc->sysctlCtx, SYSCTL_CHILDREN(node), OID_AUTO,
 	    "empty", CTLFLAG_RD, &sc->stat.empty, 0,
 	    "Reads that found no data");

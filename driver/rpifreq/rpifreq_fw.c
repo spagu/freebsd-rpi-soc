@@ -8,6 +8,13 @@
  * Route to the firmware: the tree's bcm2835_firmware device when one is
  * attached and answers, otherwise the own mailbox client.  Callers see
  * one call, rpifreqFwCall(), whatever the route.
+ *
+ * The own client is used only when hw.rpifreq.mailbox=1: the firmware
+ * writes its reply to the buffer's bus address, and that this equals
+ * the physical address on the Pi 5 is not yet confirmed [U: dma-ranges
+ * of the firmware node in the device tree the Pi 5's firmware leaves on
+ * the boot partition].  A wrong address would let the firmware write
+ * into memory the kernel owns.
  */
 
 #include <sys/param.h>
@@ -123,6 +130,11 @@ rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase)
 
 	memset(fw, 0, sizeof(*fw));
 	if (!rpifreqFwTryFirmware(fw)) {
+		if (rpifreqMailboxAllowed == 0) {
+			device_printf(dev, "no firmware device; the own mailbox "
+			    "client needs hw.rpifreq.mailbox=1\n");
+			return (ENXIO);
+		}
 		error = rpifreqMboxOpen(&fw->mbox, mboxBase);
 		if (error != 0)
 			return (error);

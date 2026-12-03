@@ -7,14 +7,19 @@
 /*
  * rpirng: the Raspberry Pi 5 hardware random number generator (RNG200,
  * node rng@7d208000, "brcm,bcm2711-rng200") as a source for random(4).
+ * Every register fact comes from the bcm2838 configuration of FreeBSD
+ * bcm2835_rng.c (bcmrng) [R]: control 0x00 with RBGEN in bit 0, data
+ * 0x20, count 0x24 (mask 0xff); start sets RBGEN, stop clears it, and
+ * ten empty reads in a row mean a stall that is answered by a stop and
+ * a start.  See rpirng_reg.h and rpirng_hw.c.
  *
- * Why this is not an attachment of bcmrng (bcm2835_rng.c, in GENERIC):
- * that driver already matches this compatible string and has a
- * bcm2838/rng200 configuration, but it attaches only through the device
- * tree, and its register code and configuration tables are static.  The
- * Pi 5 starts through ACPI, so no device tree node exists and nothing
- * attaches [M].  A module cannot reuse static code without a change in
- * the tree, so this module carries its own sequence (rpirng_hw.c).
+ * Why this is not an attachment of bcmrng (in GENERIC): that driver
+ * already matches this compatible string, but it attaches only through
+ * the device tree, and its register code and configuration tables are
+ * static.  The Pi 5 starts through ACPI, so no device tree node exists
+ * and nothing attaches [M].  A module cannot reuse static code without
+ * a change in the tree, so this module carries the same few register
+ * accesses (rpirng_hw.c).
  *
  * Why a pure source (random_source_register, RANDOM_PURE_BROADCOM) and
  * not bcmrng's callout with random_harvest_queue: random(4) calls
@@ -26,7 +31,7 @@
  * id is the one bcmrng uses; the two are never loaded together because
  * this module refuses boards whose profile has no rngBase.
  *
- * Load: detect, map, save control, init, register, sysctls.
+ * Load: detect, map, save control, start, register, sysctls.
  * Unload: the reverse (rpirngTeardown), safe after a partial load.
  */
 
@@ -111,7 +116,7 @@ rpirngLoad(struct rpirngSoftc *sc)
 		return (ENOMEM);
 	}
 	sc->savedCtrl = rpirngHwCtrl(sc->regs);
-	rpirngHwInit(sc->regs);
+	rpirngHwStart(sc->regs);
 	sc->started = 1;
 
 	random_source_register(&rpirngSource);

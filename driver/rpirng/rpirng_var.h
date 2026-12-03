@@ -23,7 +23,7 @@ struct rpirngSoftc {
 	uint32_t		savedCtrl;	/* control register before load */
 	struct rpirngStat	stat;
 	int			mtxReady;
-	int			started;	/* block initialised */
+	int			started;	/* RBGEN set by us */
 	int			registered;	/* known to random(4) */
 	struct sysctl_ctx_list	sysctlCtx;
 	int			sysctlReady;

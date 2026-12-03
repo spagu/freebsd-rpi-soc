@@ -8,8 +8,8 @@
  * One-tag VideoCore property messages: building the request and
  * checking the response.  Kernel-independent (host tests).
  *
- * Layout of the message, in 32-bit words [R: bcm2835_mbox_prop.h in the
- * tree, Linux include/soc/bcm2835/raspberrypi-firmware.h]:
+ * Layout of the message, in 32-bit words [R: bcm2835_mbox_prop.h and
+ * bcm2835_firmware.h in the FreeBSD tree]:
  *	0	total size in bytes
  *	1	request/response code (0 request, 0x80000000 success)
  *	2	tag

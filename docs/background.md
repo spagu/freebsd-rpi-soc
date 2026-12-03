@@ -29,7 +29,7 @@ Why, as far as the sources say:
 - Every driver in `sys/arm/broadcom/bcm2835/` is listed in `sys/conf/files.arm64` with `fdt` **[R]**; none has an ACPI attachment.
 - `bcm2835_cpufreq.c` matches SoC names up to `brcm,bcm2711` **[R]**; the Pi 5's SoC is not in its table.
 - `bcm2835_rng.c` matches `brcm,bcm2711-rng200` and `brcm,iproc-rng200` among others **[R]**; whether the Pi 5's RNG is the same block is **[U]** (check: the SoC's documentation and the sources of the board's UEFI firmware).
-- `bcm2835_wdog.c` matches `brcm,bcm2835-pm-wdt` and `brcm,bcm2835-pm` **[R]**; the Pi 5's block is `watchdog@7d200000` with compatible `brcm,bcm2712-pm`, which is not in that table; the Linux `bcm2835-pm` driver serves it with the same watchdog registers **[R]** (`bcm2712-ds.dtsi`, `drivers/mfd/bcm2835-pm.c`).
+- `bcm2835_wdog.c` matches `brcm,bcm2835-pm-wdt` and `brcm,bcm2835-pm` **[R]**; whether the Pi 5's power-management block is the same is **[U]** (same check).
 
 Known about the hardware: the SoC temperature can be read at physical address `0x107d542000`, register `0x200`; the fan module from the separate fan repository does so once a second on this board **[M]**, with the conversion in its `driver/rp1fan_reg.h` **[R]**. It publishes the value only under its own sysctl node.
 
@@ -37,5 +37,5 @@ Not explained: `/dev/vcio` exists on the Pi 5 **[M]** although the firmware driv
 
 ## What is not known
 
-- Whether the firmware mailbox of the Pi 5 can be reached under ACPI. Its address is `0x107c013880` and the firmware's DMA addresses equal physical ones **[R]** (`bcm2712.dtsi`, `bcm2712-rpi.dtsi`); whether it answers a request from the kernel is **[U]**. Check: load `rpifreq` and read `hw.rpifreq.route` and `dmesg`. CPU frequency on the earlier boards goes through it.
+- Whether the firmware mailbox of the Pi 5 can be reached under ACPI. The address `rpifreq` assumes (`0x107c013880`), and the bus address the firmware expects for a message buffer, are **[U]**. Check: the device tree the Pi 5's firmware leaves on the boot partition. The board's UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) do not describe the mailbox **[R]**. CPU frequency on the earlier boards goes through it.
 - Whether the ACPI tables of the Pi 5 offer CPU performance control by themselves (`_CPC` or `_PSS`); if they do, FreeBSD's ACPI drivers may be the route and no new code is needed. Check: `acpidump -dt`.

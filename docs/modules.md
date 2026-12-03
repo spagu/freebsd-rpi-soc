@@ -20,20 +20,27 @@ Each module compiles the two common files into itself. Kernel-independent code s
 
 | Board | Recognised by | Blocks reached | Temperature register | Coefficients (slope, offset) |
 | --- | --- | --- | --- | --- |
-| Pi 5 | SMBIOS product `Raspberry Pi 5 Model B` | by physical address | `0x107d542000` + `0x200`, valid bit 16 | −550, 450000 |
-| Pi 4 | device tree root `raspberrypi,4-model-b` | through the device tree | AVS monitor + `0x200`, valid bits 16 or 10 | −487, 410040 |
-| Zero 2 W | device tree root `raspberrypi,model-zero-2-w` | through the device tree | thermal block + `0x04`, valid bit 10 | −538, 412000 |
+| Pi 5 | SMBIOS product `Raspberry Pi 5 Model B` | by physical address | `0x107d542000` + `0x200`, valid bit 16 **[M]** | −550, 450000 **[M]** |
+| Pi 4 | device tree root `raspberrypi,4-model-b` | through the device tree | AVS monitor + `0x200` **[U]**, valid bits 16 or 10 **[U]** | −487, 410040 **[M]** |
+| Zero 2 W | device tree root `raspberrypi,model-zero-2-w` | through the device tree | thermal block + `0x04` **[U]**, valid bit 10 **[U]** | −538, 412000 **[U]** |
 
-Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Sources **[R]**: the Raspberry Pi Linux device trees `bcm2712-ds.dtsi`, `bcm2711.dtsi`, `bcm2837.dtsi` (thermal-zones `coefficients`) and drivers `bcm2711_thermal.c`, `bcm2835_thermal.c` (valid and data masks).
+Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbers come from:
 
-Pi 5 block addresses **[R]** (`bcm2712-ds.dtsi`, `bcm2712.dtsi`; the `soc` bus maps `0` to `0x10_0000_0000`):
+- Pi 5: the fan module reads this register on this board and converts it with these coefficients **[M]** (its `driver/rp1fan_reg.h` **[R]**).
+- Pi 4: the board's own device tree has `/thermal-zones/cpu-thermal` `coefficients` = `fffffe19 000641b8`, that is −487, 410040, and a `brcm,bcm2711-thermal` node under `avs-monitor@7d5d2000` **[M]** (`ofwdump`).
+- The register offsets and valid bits of the Pi 4 and Zero 2 W sensors, and the Zero 2 W's coefficients, have no source yet **[U]**. Check: phase 4 compares `hw.rpitemp.raw` and `hw.rpitemp.temperature` with the firmware's `dev.cpu.0.temperature` on each board, and reads the Zero 2 W's coefficients with `ofwdump -P coefficients -R /thermal-zones/cpu-thermal`.
+- `rpitemp` reads the coefficients from the board's device tree itself, so the profile values are only a fallback.
 
-| Block | Node | Physical address |
+Pi 5 block addresses, all **[U]** except the AVS monitor. The FreeBSD tree, the UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) and the ACPI tables describe none of them. Check: the device tree that the Pi 5's firmware leaves on the boot partition (`dtc -I dtb` on the board), which gives each node's `reg` on the `soc` bus at `0x10_0000_0000`.
+
+| Block | Physical address | Module |
 | --- | --- | --- |
-| power management (watchdog) | `watchdog@7d200000`, `brcm,bcm2712-pm` | `0x107d200000` |
-| RNG | `rng@7d208000`, `brcm,bcm2711-rng200` | `0x107d208000` |
-| AVS monitor (temperature) | `avs-monitor@7d542000` | `0x107d542000` |
-| VideoCore mailbox | `mailbox@7c013880` | `0x107c013880` |
+| power management (watchdog) | `0x107d200000` | `rpiwdog` |
+| RNG200 | `0x107d208000` | `rpirng` |
+| AVS monitor (temperature) | `0x107d542000` **[M]** | `rpitemp` |
+| VideoCore mailbox | `0x107c013880` | `rpifreq` (own client only) |
+
+Load none of `rpiwdog`, `rpirng` or `rpifreq` with its own mailbox client until the check above confirms its address.
 
 ## rpitemp
 
@@ -62,12 +69,13 @@ Registers a cpufreq(4) driver on `cpu0` of the Pi 5, so `dev.cpu.0.freq`, `dev.c
 - Added only when the profile has a mailbox address, and only when no other cpufreq driver (`bcm2835_cpufreq`, `cpufreq_dt`, `acpi_perf`) is already a child of `cpu0`.
 - Route to the firmware, chosen at attach and logged:
   1. `firmware`: the tree's `bcm2835_firmware_property()`, if a `bcm2835_firmware` device is attached. Whether one is attached on the Pi 5 is **[U]**: `/dev/vcio` exists there **[M]**. Check: `devinfo | grep firmware`.
-  2. `mailbox`: its own polling client on the VideoCore mailbox (property channel 8). The message buffer sits below 4 GiB, and its bus address is the physical address (the firmware node's `dma-ranges` is empty **[R]**).
+  2. `mailbox`: its own polling client on the VideoCore mailbox (registers and property channel 8 as in the tree's `bcm2835_mbox.c` **[R]**). It runs only with the loader tunable `hw.rpifreq.mailbox=1`. The message buffer sits below 4 GiB and its bus address is taken as its physical address **[U]**. A wrong address would let the firmware write into memory the kernel owns. Check: the firmware node's `dma-ranges` in the boot-partition device tree.
 - Levels run from the firmware's maximum ARM clock rate down to its minimum, in steps of `hw.rpifreq.step_mhz`, and the minimum is always included. Detach restores the rate found at attach.
 
 | Sysctl / tunable | Meaning |
 | --- | --- |
 | `hw.rpifreq.step_mhz` | loader tunable, step between levels, default 100 |
+| `hw.rpifreq.mailbox` | loader tunable, 1 allows the own mailbox client; default 0 |
 | `hw.rpifreq.route` | `firmware` or `mailbox`, empty when not attached |
 
 [U] The firmware accepts a set of the ARM clock from this client while it manages DVFS itself. Check: `sysctl dev.cpu.0.freq` before and after a set, and with `powerd` under load.
@@ -76,7 +84,7 @@ Registers a cpufreq(4) driver on `cpu0` of the Pi 5, so `dev.cpu.0.freq`, `dev.c
 
 Drives the Pi 5 power-management watchdog through watchdog(9), so `watchdogd(8)` works.
 
-- Registers: `PM_RSTC` `0x1c`, `PM_WDOG` `0x24`, password `0x5a000000`. The timer is 20 bits in units of 1/65536 s **[R]** (Linux `bcm2835_wdt.c`). The Linux `bcm2835-pm` driver treats `brcm,bcm2712-pm` with the same watchdog layout **[R]**.
+- Registers as in the tree's `bcm2835_wdog.c` **[R]**: `RSTC`, `RSTS` and `WDOG` at `0x1c`, `0x20`, `0x24` of the power-management block, password `0x5a` in bits 31:24, timer 20 bits in units of 1/65536 s. Whether the Pi 5's block has this layout is **[U]**. Check: the node's compatible in the boot-partition device tree, and `RSTC` read back before arming.
 - Timeouts from 1 ms to 15.99 s. `WD_TO_16SEC` and longer are refused, so run `watchdogd -t 8` or shorter. The same limit applies to `bcmwd` on the Pi 4.
 - `PM_RSTS` (the firmware's boot-partition bits) is never written.
 - Unload is refused with `EBUSY` while the watchdog is armed. Disarming it without notice would leave `watchdogd` believing the machine is protected.
@@ -90,20 +98,20 @@ Drives the Pi 5 power-management watchdog through watchdog(9), so `watchdogd(8)`
 
 Registers the Pi 5's RNG200 as a pure random(4) source (`RANDOM_PURE_BROADCOM`). random(4) polls it, so the module needs no callout of its own.
 
-- Init follows the Linux `iproc-rng200.c` bcm2711 path **[R]**: bit-count threshold, FIFO threshold, clock divider and all 13 enable bits. A block that is already enabled is left as it is.
-- Each read takes only what the FIFO holds at that moment and never waits. Until the generator has produced more than 16 bits after enable, a read returns nothing.
-- On a lockout or NIST-failure status, the block is reset, its previous enable bits are restored, and the event is counted. Whether the bcm2711 variant reports errors in these bits is **[U]**: the Linux bcm2711 path does not check them.
-- Unload deregisters the source and restores the control value saved at load.
+- Registers and behaviour as in the tree's `bcm2835_rng.c`, configuration `bcm2838` (`brcm,bcm2711-rng200`) **[R]**. Control `0x00` with enable bit 0, word count `0x24` masked with `0xff`, data `0x20`.
+- Start sets the enable bit and leaves the other control bits alone. Unload restores the control value saved at load.
+- Each read takes only what the FIFO holds at that moment and never waits. After 10 empty reads in a row the block is stopped and started again, as `bcmrng` does, and the restart is counted. `bcmrng` also gives up after a second stall round; this module does not, so a dead block keeps restarting every 10 reads.
+- That the Pi 5's RNG is this block is **[U]**: it is the same check as for its address.
 
 | Sysctl | Meaning |
 | --- | --- |
 | `hw.rpirng.bytes` | bytes delivered |
-| `hw.rpirng.resets` | resets after an error status |
-| `hw.rpirng.empty` | reads that found the FIFO empty or the generator still warming up |
+| `hw.rpirng.resets` | stops and restarts after a stall |
+| `hw.rpirng.empty` | reads that found the FIFO empty |
 
 ## Why rpiwdog and rpirng carry their own register code
 
-The tree already has drivers for both blocks: `bcmwd` (`bcm2835_wdog.c`) and `bcmrng` (`bcm2835_rng.c`, which matches `brcm,bcm2711-rng200`). Both are linked into GENERIC **[R]** (`sys/conf/files.arm64`). They attach only from a device tree, and their functions are static, so on the ACPI-booted Pi 5 nothing attaches **[M]**. A loadable module cannot reuse that code without a change in the tree. The tree change that would let these modules become attachments is in the backlog: export the register code behind a small interface, add `brcm,bcm2712-pm` to `bcmwd`, and add an attachment that does not need a device tree.
+The tree already has drivers for both kinds of block: `bcmwd` (`bcm2835_wdog.c`) and `bcmrng` (`bcm2835_rng.c`). Both are linked into GENERIC **[R]** (`sys/conf/files.arm64`). They attach only from a device tree, and their functions are static, so on the ACPI-booted Pi 5 nothing attaches **[M]**. A loadable module cannot reuse that code without a change in the tree. The tree change that would let these modules become attachments is in the backlog: export the register code behind a small interface and add an attachment that does not need a device tree.
 
 ## Build and test
 
