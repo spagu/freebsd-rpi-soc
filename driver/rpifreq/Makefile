@@ -3,6 +3,9 @@
 
 .PATH: ${.CURDIR}/../common
 
+# Installed beside the other third-party modules, not in /boot/kernel.
+KMODDIR?=	/boot/modules
+
 KMOD=	rpifreq
 SRCS=	rpifreq.c rpifreq_fw.c rpifreq_mbox.c rpifreq_sysctl.c
 SRCS+=	rpifreq_prop.c rpifreq_levels.c rpifreq_mbox_hw.c

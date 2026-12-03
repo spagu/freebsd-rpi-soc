@@ -1,0 +1,101 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 3, 2026
+.Dt RPIWDOG 4
+.Os
+.Sh NAME
+.Nm rpiwdog
+.Nd Raspberry Pi 5 hardware watchdog driver
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpiwdog_load="YES"
+.Ed
+.Pp
+To load it by hand:
+.Dl kldload rpiwdog
+.Sh DESCRIPTION
+The
+.Nm
+driver drives the power-management watchdog of the Raspberry Pi 5 through
+.Xr watchdog 9 ,
+so that
+.Xr watchdogd 8
+and
+.Xr watchdog 8
+work.
+.Pp
+The registers are the same as those of the
+kernel's bcmwd driver: reset control, reset status and watchdog timer at
+offsets 0x1c, 0x20 and 0x24 of the power-management block, a password in
+the top byte, and a 20-bit timer counting in units of 1/65536 second.
+The reset status register, which carries the firmware's boot-partition
+bits, is never written.
+.Pp
+Timeouts from 1 millisecond up to 15.99 seconds are accepted.
+.Dv WD_TO_16SEC
+and longer are refused, so run
+.Xr watchdogd 8
+with
+.Fl t Li 8
+or shorter.
+.Pp
+Unloading is refused with
+.Er EBUSY
+while the watchdog is armed.
+Disarming it without notice would leave
+.Xr watchdogd 8
+believing the machine is protected.
+Stop
+.Xr watchdogd 8
+first.
+.Sh HARDWARE
+The
+.Nm
+driver is meant for the Raspberry Pi 5 Model B.
+It does not attach on boards whose watchdog the kernel's own driver
+already covers.
+.Sh LOADER TUNABLES
+The module has no loader tunables.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "hw.rpiwdog.armed_count"
+.It Va hw.rpiwdog.timeout_ms
+(read-only, unsigned integer, milliseconds)
+The armed timeout, 0 when the watchdog is off.
+.It Va hw.rpiwdog.armed_count
+(read-only, unsigned integer)
+The number of times the watchdog was armed.
+.El
+.Sh SEE ALSO
+.Xr rpifreq 4 ,
+.Xr rpirng 4 ,
+.Xr rpitemp 4 ,
+.Xr watchdog 4 ,
+.Xr loader.conf 5 ,
+.Xr sysctl 8 ,
+.Xr watchdog 8 ,
+.Xr watchdogd 8 ,
+.Xr watchdog 9
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The module builds, but it has not been loaded on a Raspberry Pi 5.
+Nothing in this page about its runtime behaviour is verified on a board.
+.Pp
+The physical address of the power-management block and the register
+layout of the Pi 5 are not confirmed against the device tree of the board.
+Until they are, do not load the module on a machine that must stay up:
+an armed watchdog with a wrong layout can reset it.

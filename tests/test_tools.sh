@@ -1,0 +1,195 @@
+#!/bin/sh
+# Host tests of tools/*.sh with stub commands first in PATH.
+#   sh tests/test_tools.sh
+# Needs POSIX sh and awk; runs no kernel command and touches no device.
+# There is no gcov for sh, so the branch map below is the coverage record:
+# every branch of every script names the case that exercises it.
+#
+# Layout: tools_harness.sh (stubs, assertions), tools_cases/*.sh (cases).
+# Case names below are the case_* functions in tools_cases/.
+#
+# Branch map, tools/lib.sh and tools/lib-stats.sh
+#   toolInit: scratch dir fails                p1_mktemp_fail
+#   toolDie, requireRoot (root / not root)     every *_notroot, *_usage
+#   needUint: empty, zero, text, ok            lib_need, p1_usage
+#   needNumber: bad, ok                        lib_need, p1_usage_tolerance
+#   isNumber, numLe/numGt/numEq, "na"          lib_numbers, p1_no_samples
+#   check pass/fail, mustPass stops            lib_check_and_mustpass
+#   cleanup: hooks newest first, hook fails,
+#     modules newest first, unload fails       lib_hook_order_and_modules,
+#                                              lib_cleanup_hook_failure,
+#                                              p1_cycle_unload_fails
+#   cleanup runs once (toolFinish then EXIT)   every run that finishes
+#   EXIT trap: finished / aborted, rc 0 -> 1,
+#     rc kept, INT, HUP, TERM                  lib_exit_paths, lib_signals,
+#                                              p1_term_signal_cleans_up
+#   toolFinish pass / fail exit                p1_pass, p1_rpitemp_load_fails
+#   modulePath: MODDIR, driver tree, name      lib_modulePath
+#   loadModule: ok, already loaded, kldload
+#     fails; unloadModule ok / fails           lib_load_unload, lib_load_fails
+#   cycleModule: ok, no hook, unload fails,
+#     load fails, hook fails                   lib_cycle_ok_without_hook,
+#                                              lib_cycle_failures,
+#                                              lib_cycle_unload_and_hook_failures
+#   toCelsius: C suffix, plain, milli,
+#     negative, bad, empty                     lib_celsius
+#   readCelsius / readNumber: ok, unreadable,
+#     not a number                             lib_read_helpers
+#   collectSamples: ok, dropped round          lib_samples_and_stats
+#   statSummary, pairStats: n=0, constant
+#     series (corr na), +1, -1, statField      lib_samples_and_stats,
+#                                              lib_pearson_exact
+#
+# tools/phase0-recon.sh
+#   usage, not a directory, same dir           p0_usage
+#   not root                                   p0_notroot
+#   out dir cannot be made                     p0_outdir_uncreatable
+#   no DTB (glob matches nothing)              p0_nodtb
+#   dtc ok with nodes / without nodes / fails  p0_pass, p0_no_matching_nodes,
+#                                              p0_dtc_fail
+#   multi-line reg, dma-ranges, pattern env    p0_pass, p0_pattern_override
+#   acpidump ok / fails, devinfo ok / fails    p0_pass,
+#                                              p0_acpi_devinfo_fail_and_absent
+#   /dev/vcio present / absent                 p0_pass, same
+#   read-only: no kld call                     p0_no_writes_outside_out
+#
+# tools/phase1-temp-vs-fan.sh
+#   env checks                                 p1_usage, p1_usage_cycles,
+#                                              p1_usage_tolerance
+#   rp1fan missing                             p1_rp1fan_missing
+#   OID discovery / no temp oid / overrides    p1_pass, p1_no_fan_temp_oid,
+#                                              p1_oid_overrides
+#   fanRunning: rpm, speed after rpm 0, speed
+#     only, neither                            p1_pass, p1_fan_rpm_zero_speed_on,
+#                                              p1_fan_speed_only, p1_fan_stopped
+#   REQUIRE_RUNNING=0                          p1_fan_stopped_allowed
+#   fan temp unreadable                        p1_fan_temp_unreadable
+#   rpitemp already loaded / load fails        p1_rpitemp_already_loaded,
+#                                              p1_rpitemp_load_fails
+#   temperature unreadable (before / after
+#     the cycles)                              p1_temperature_unreadable,
+#                                              p1_temperature_lost_after_cycles
+#   sample errors over limit                   p1_sample_errors
+#   no samples; over tolerance; at boundary    p1_no_samples, p1_tolerance,
+#                                              p1_tolerance_boundary
+#   cycle: unload fails, load fails, fan
+#     stops mid-cycle                          p1_cycle_unload_fails,
+#                                              p1_cycle_load_fails,
+#                                              p1_cycle_hook_fails
+#   fan lost at the end                        p1_fan_lost_after
+#
+# tools/phase2-freq.sh
+#   usage (flag, ITERS, MARGIN), not root      p2_usage, p2_usage_iters,
+#                                              p2_usage_margin, p2_notroot
+#   rpifreq / rpitemp load fails               p2_rpifreq_load_fails,
+#                                              p2_rpitemp_beside_fails
+#   no levels, freq unreadable                 p2_no_levels, p2_freq_unreadable
+#   powerd running at start / not              p2_powerd_stopped_and_restarted,
+#                                              p2_pass
+#   set refused, readback differs              p2_set_refused,
+#                                              p2_readback_differs
+#   readback / temperature unreadable          p2_readback_unreadable,
+#                                              p2_no_temperature
+#   rate check: fails, skipped (1 level)       p2_slower_at_top,
+#                                              p2_single_level
+#   restore verified / unreadable              p2_pass, p2_restore_unreadable
+#   --powerd: raises, does not, 1 or n CPUs,
+#     helpers stopped                          p2_powerd_raises_clock,
+#                                              p2_powerd_does_not_raise,
+#                                              p2_powerd_one_cpu
+#
+# tools/phase3-rng.sh
+#   env, root, load fails                      rng_usage, rng_usage_wait,
+#                                              rng_notroot, rng_load_fails
+#   listed by name / by mask / not listed      rng_pass, rng_listed_by_mask,
+#                                              rng_not_listed
+#   counters unreadable (each of 3)            rng_counters_unreadable,
+#                                              rng_counter_resets_missing,
+#                                              rng_counter_empty_missing
+#   read fails, no growth, wait read fails     rng_read_fails, rng_no_growth,
+#                                              rng_counter_read_fails_in_wait
+#   resets changed / unreadable                rng_resets_changed,
+#                                              rng_resets_unreadable_and_empty
+#   unload fails, still listed, random dead    rng_unload_fails,
+#                                              rng_still_listed_after_unload,
+#                                              rng_random_dead_after_unload
+#
+# tools/phase3-wdog.sh
+#   usage, env, root, load fails               wdog_usage, wdog_usage_settle,
+#                                              wdog_usage_hangwait,
+#                                              wdog_notroot, wdog_load_fails
+#   --hang refused (no flag value / 0)         wdog_hang_refused
+#   no /dev/fido, armed at load, count
+#     unreadable                               wdog_no_fido,
+#                                              wdog_armed_at_load,
+#                                              wdog_count_unreadable
+#   watchdogd fails, no pid                    wdog_watchdogd_fails,
+#                                              wdog_no_pid
+#   not armed, timeout too long, timeout
+#     unreadable                               wdog_not_armed,
+#                                              wdog_timeout_too_long,
+#                                              wdog_timeout_unreadable_when_armed
+#   stopDog with / without a pid; disarmed
+#     / not disarmed; unload refused           wdog_pass, wdog_not_disarmed
+#   --hang with owner: board survives path     wdog_hang
+#   (the path where the board resets cannot run on a host)
+#
+# tools/phase4-temp-vs-fw.sh
+#   env, root                                  p4_usage, p4_usage_cycles,
+#                                              p4_usage_tolerance, p4_notroot
+#   no firmware oid, load fails                p4_no_firmware_oid,
+#                                              p4_load_fails
+#   temperature / raw / firmware unreadable    p4_temperature_unreadable,
+#                                              p4_raw_unreadable,
+#                                              p4_firmware_unreadable
+#   sample errors, tolerance                   p4_sample_errors, p4_tolerance
+#   valid bit 16 / 10 / both / none            p4_pass_bit16, p4_pass_bit10,
+#                                              p4_both_bits, p4_no_valid_bit
+#   cycles fail                                p4_cycles_fail
+#
+# tools/phase5-power.sh
+#   usage (flag, --toggle without domain), env  p5_usage, p5_usage_cycles
+#   not root                                   p5_notroot
+#   rpipower load fails, no domains            p5_load_fails, p5_no_domains
+#   id/state/settle_us unreadable              p5_field_unreadable
+#   allow_control 1 in the read-only run       p5_control_on_in_readonly
+#   state changes between cycles, unload fails p5_state_changes_between_cycles,
+#                                              p5_cycle_unload_fails
+#   read-only run writes nothing               p5_pass
+#   --toggle: sdcard refused, owner missing    p5_toggle_refused,
+#                                              p5_toggle_needs_owner
+#   kenv: none before (unset at exit), prior
+#     value restored, kenv fails               p5_toggle_pass_no_prior_kenv,
+#                                              p5_toggle_restores_prior_kenv,
+#                                              p5_toggle_kenv_fails
+#   unknown domain, allow_control not 1        p5_toggle_unknown_domain,
+#                                              p5_toggle_control_not_on
+#   state unreadable, write refused (off,
+#     on, readback)                            p5_toggle_state_unreadable,
+#                                              p5_toggle_write_refused_and_readback
+#   state not put back, unload / reload fail   p5_toggle_not_restored,
+#                                              p5_toggle_unload_and_reload_fail
+
+here=$(cd "$(dirname "$0")" && pwd)
+tools=$here/../tools
+work=$(mktemp -d "${TMPDIR:-/tmp}/rpisoc-tools-test.XXXXXX") || exit 1
+cleanup() {
+	for pid in $(cat "$work/state/pids" 2>/dev/null); do kill -9 "$pid" 2>/dev/null; done
+	rm -rf "$work"
+}
+trap cleanup EXIT
+: >"$work/results"
+
+. "$here/tools_harness.sh"
+for f in "$here"/tools_cases/*.sh; do
+	. "$f"
+done
+
+for fn in $(sed -n 's/^\(case_[A-Za-z0-9_]*\)().*/\1/p' "$here"/tools_cases/*.sh); do
+	runCase "$fn"
+done
+
+okN=$(grep -c '^ok ' "$work/results")
+failN=$(grep -c '^FAIL ' "$work/results")
+printf 'test_tools: %s assertions passed, %s failed\n' "$okN" "$failN"
+[ "$failN" -eq 0 ]

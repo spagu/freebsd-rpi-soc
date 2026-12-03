@@ -1,6 +1,6 @@
 <h1 align="center">freebsd-rpi-soc</h1>
 
-<p align="center">The Broadcom SoC functions of Raspberry Pi boards that FreeBSD leaves without a driver: temperature sensor, power domains and, on the Pi 5, CPU frequency, watchdog and hardware RNG. <b>Code and host tests written; not yet loaded on a board.</b></p>
+<p align="center">The Broadcom SoC functions of Raspberry Pi boards that FreeBSD leaves without a driver: temperature sensor, power domains and, on the Pi 5, CPU frequency, watchdog and hardware RNG. <b>Code, host tests and on-board test scripts written; only the temperature sensor has run on a board.</b></p>
 
 <p align="center">
   <img alt="FreeBSD 15.1 arm64" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
@@ -14,7 +14,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Four modules are written: `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng`. The kernel-independent code passes its host tests with 100% line and branch coverage. All four build as modules against 15.1-RELEASE-p7 arm64 GENERIC without warnings, and every symbol they import is in that kernel. `rpitemp` has been loaded on a Zero 2 W: 20 of 20 load and unload cycles, readings within 1.5 °C of the firmware's over 1380 samples. No other module has been loaded yet, so the table below still shows what stock GENERIC does.
+Five modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng` and `rpipower`. The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first four build as modules against 15.1-RELEASE-p7 arm64 GENERIC without warnings, and every symbol they import is in that kernel. `rpitemp` has been loaded on a Zero 2 W: 20 of 20 load and unload cycles, readings within 1.5 °C of the firmware's over 1380 samples. No other module has been loaded yet, so the table below still shows what stock GENERIC does.
 
 | Function | Pi 4 | Zero 2 W | Pi 5 |
 | --- | --- | --- | --- |
@@ -22,9 +22,9 @@ Four modules are written: `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng`. The kern
 | watchdog | works | works | missing |
 | hardware RNG | works | works | missing |
 | temperature | through the firmware; the sensor itself has no driver | through the firmware; `rpitemp` reads the sensor | no system sensor |
-| power domains | no driver | no driver | not looked at |
+| power domains | `rpipower` written, not yet run | `rpipower` written, not yet run | not looked at |
 
-The Pi 5 column is where the work is. On the other two boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet.
+The Pi 5 column is where the work is. On the other two boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet, so `rpipower` only shows and switches them by sysctl.
 
 ## Modules
 
@@ -34,18 +34,21 @@ The Pi 5 column is where the work is. On the other two boards the missing driver
 | `rpifreq` | Pi 5 | cpufreq(4): `dev.cpu.0.freq`, its levels, `powerd(8)` |
 | `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s |
 | `rpirng` | Pi 5 | a random(4) source |
+| `rpipower` | Pi 4, Zero 2 W | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1` |
 
-Power domains have no module: nothing in FreeBSD asks for them yet.
+Each module has a manual page in `man/`.
 
 ```sh
-make test        # host tests, any machine with a C compiler and gcov
+make test        # host tests of the C code and the tools/ scripts, any machine with a C compiler, gcov and a POSIX sh
 make coverage    # fails below 98% lines or branches per file
 make kcheck      # compile the _KERNEL branches against a FreeBSD sys/ tree (SYSDIR=/usr/src/sys by default)
 make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
+make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall
+make man-lint    # mandoc lint of man/*.4
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
 
-Patches for the FreeBSD tree that would let `rpiwdog` and `rpirng` reuse `bcmwd` and `bcmrng`: [patches/README.md](patches/README.md). Sysctls, attachment paths and what is still unverified: [docs/modules.md](docs/modules.md). Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
+Patches for the FreeBSD tree that would let `rpiwdog` and `rpirng` reuse `bcmwd` and `bcmrng`: [patches/README.md](patches/README.md). Sysctls, attachment paths, the on-board test scripts and what is still unverified: [docs/modules.md](docs/modules.md). Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
 
 ## Licence
 

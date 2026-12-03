@@ -202,7 +202,7 @@ Tested
  	sbuf_printf(sbp, "RNG_CTRL (%08x)\n", val);
  
  	comblk2_osc = (val & RNG_COMBLK2_OSC) >> RNG_COMBLK2_OSC_SHIFT;
-@@ -238,64 +242,85 @@
+@@ -238,64 +242,87 @@
  		sbuf_cat(sbp, "  RNG_RBGEN_BIT: RBG enabled\n");
  
  	/* Display RNG status register contents */
@@ -213,7 +213,8 @@ Tested
 -	    (val >> sc->conf->count_value_shift) & sc->conf->count_value_mask);
 -	sbuf_printf(sbp, "  RND_WARM_CNT: %05x\n", val & sc->conf->warmup_count);
 +	    (val >> hw->conf->count_value_shift) & hw->conf->count_value_mask);
-+	sbuf_printf(sbp, "  RND_WARM_CNT: %05x\n", val & hw->conf->warmup_count);
++	sbuf_printf(sbp, "  RND_WARM_CNT: %05x\n",
++	    val & hw->conf->warmup_count);
  
  	/* Display FIFO threshold register contents */
 -	val = bcm2835_rng_read4(sc, RNG_FF_THRES);
@@ -225,7 +226,8 @@ Tested
 +	val = bcm2835_rng_read4(hw, hw->conf->intr_mask_reg);
  	sbuf_printf(sbp, "RNG_INT_MASK: interrupt %s\n",
 -	     ((val & sc->conf->intr_disable_bit) != 0) ? "disabled" : "enabled");
-+	     ((val & hw->conf->intr_disable_bit) != 0) ? "disabled" : "enabled");
++	    ((val & hw->conf->intr_disable_bit) != 0) ?
++	    "disabled" : "enabled");
  }
  
  static void

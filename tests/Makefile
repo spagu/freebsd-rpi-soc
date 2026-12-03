@@ -8,6 +8,11 @@
 #   test_freq_mbox   driver/rpifreq/rpifreq_mbox_hw.c (mailbox registers)
 #   test_wdog        driver/rpiwdog/rpiwdog_hw.c
 #   test_rng         driver/rpirng/rpirng_hw.c
+#   test_power_dom   driver/rpipower/rpipower_dom.c (domain table, rules)
+#   test_power_prop  driver/rpipower/rpipower_prop.c (firmware value words)
+#
+# `make test-tools` runs the stub-driven tests of the on-target scripts in
+# ../tools (POSIX sh and awk only; see the branch map in test_tools.sh).
 #
 # `make coverage` fails when a file is below 98% of lines or branches.
 
@@ -15,7 +20,7 @@ CC ?=		cc
 D =		../driver
 TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage -I$(D)/common
 TESTS =		test_board test_temp test_freq_prop test_freq_levels \
-		test_freq_mbox test_wdog test_rng
+		test_freq_mbox test_wdog test_rng test_power_dom test_power_prop
 
 all: test
 
@@ -40,6 +45,12 @@ test_wdog: test_wdog.c check.h $(D)/rpiwdog/rpiwdog_hw.c $(D)/rpiwdog/rpiwdog_hw
 test_rng: test_rng.c check.h $(D)/rpirng/rpirng_hw.c $(D)/rpirng/rpirng_hw.h $(D)/rpirng/rpirng_reg.h
 	$(CC) $(TESTFLAGS) -I$(D)/rpirng -o $@ test_rng.c $(D)/rpirng/rpirng_hw.c
 
+test_power_dom: test_power_dom.c check.h $(D)/rpipower/rpipower_dom.c $(D)/rpipower/rpipower_dom.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpipower -o $@ test_power_dom.c $(D)/rpipower/rpipower_dom.c
+
+test_power_prop: test_power_prop.c check.h $(D)/rpipower/rpipower_prop.c $(D)/rpipower/rpipower_prop.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpipower -o $@ test_power_prop.c $(D)/rpipower/rpipower_prop.c
+
 test: $(TESTS)
 	./test_board
 	./test_temp
@@ -48,6 +59,8 @@ test: $(TESTS)
 	./test_freq_mbox
 	./test_wdog
 	./test_rng
+	./test_power_dom
+	./test_power_prop
 
 coverage: test
 	sh coverage.sh test_board rpisoc_board
@@ -58,8 +71,13 @@ coverage: test
 	sh coverage.sh test_freq_mbox rpifreq_mbox_hw
 	sh coverage.sh test_wdog rpiwdog_hw
 	sh coverage.sh test_rng rpirng_hw
+	sh coverage.sh test_power_dom rpipower_dom
+	sh coverage.sh test_power_prop rpipower_prop
+
+test-tools:
+	sh ./test_tools.sh
 
 clean:
 	rm -f $(TESTS) *.gcda *.gcno *.gcov
 
-.PHONY: all test coverage clean
+.PHONY: all test test-tools coverage clean

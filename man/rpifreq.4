@@ -1,0 +1,141 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 3, 2026
+.Dt RPIFREQ 4
+.Os
+.Sh NAME
+.Nm rpifreq
+.Nd Raspberry Pi 5 CPU frequency driver
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpifreq_load="YES"
+.Ed
+.Pp
+To load it by hand:
+.Dl kldload rpifreq
+.Sh DESCRIPTION
+The
+.Nm
+driver registers a
+.Xr cpufreq 4
+driver on
+.Dq cpu0
+of the Raspberry Pi 5.
+It makes
+.Va dev.cpu.0.freq
+and
+.Va dev.cpu.0.freq_levels
+work, so that
+.Xr powerd 8
+can scale the CPU clock.
+.Pp
+The driver is added only when the board profile has a mailbox address and
+no other
+.Xr cpufreq 4
+driver is already a child of
+.Dq cpu0 .
+It talks to the VideoCore firmware by one of two routes, chosen at attach
+and reported by
+.Va hw.rpifreq.route :
+.Bl -tag -width "mailbox"
+.It firmware
+The kernel's
+.Fn bcm2835_firmware_property
+interface, when a
+.Dq bcm2835_firmware
+device is attached.
+.It mailbox
+The driver's own polling client on the VideoCore mailbox, property channel
+8.
+It is used only when
+.Va hw.rpifreq.mailbox
+is set to 1.
+.El
+.Pp
+The levels run from the maximum ARM clock rate reported by the firmware
+down to its minimum, spaced by
+.Va hw.rpifreq.step_mhz ,
+and the minimum is always included.
+If the step produces no usable levels, the default of 100 MHz is used and
+the driver says so on the console.
+Detaching restores the rate found at attach.
+.Sh HARDWARE
+The
+.Nm
+driver is meant for the Raspberry Pi 5 Model B.
+.Sh LOADER TUNABLES
+These are read when the module loads.
+Set them in
+.Xr loader.conf 5 .
+.Bl -tag -width "hw.rpifreq.step_mhz"
+.It Va hw.rpifreq.step_mhz
+(unsigned integer, default 100)
+Spacing of the frequency levels in MHz.
+.It Va hw.rpifreq.mailbox
+(integer, default 0)
+Set to 1 to allow the driver's own mailbox client when no firmware device
+is attached.
+.El
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "hw.rpifreq.step_mhz"
+.It Va hw.rpifreq.step_mhz
+(read-only, unsigned integer)
+The level spacing, as set by the tunable.
+.It Va hw.rpifreq.mailbox
+(read-only, integer)
+Whether the own mailbox client is allowed.
+.It Va hw.rpifreq.route
+(read-only, string)
+.Dq firmware
+or
+.Dq mailbox ;
+empty when the driver is not attached.
+.El
+.Pp
+The frequency itself is set through
+.Va dev.cpu.0.freq ,
+documented in
+.Xr cpufreq 4 .
+.Sh SEE ALSO
+.Xr cpufreq 4 ,
+.Xr rpirng 4 ,
+.Xr rpitemp 4 ,
+.Xr rpiwdog 4 ,
+.Xr loader.conf 5 ,
+.Xr powerd 8 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The module builds, but it has not been loaded on a Raspberry Pi 5.
+Nothing in this page about its runtime behaviour is verified on a board.
+.Pp
+The physical address of the VideoCore mailbox is not confirmed against the
+device tree of the board.
+The own mailbox client places its message buffer below 4 GiB and takes its
+bus address to be its physical address; this is not verified.
+A wrong address could let the firmware write into memory that belongs to
+the kernel.
+This is why the own client is off unless
+.Va hw.rpifreq.mailbox
+is set.
+.Pp
+Whether the firmware accepts a clock set from this driver while it
+manages voltage and frequency itself is not verified, and neither is
+whether a
+.Dq bcm2835_firmware
+device is attached on the Pi 5.

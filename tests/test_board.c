@@ -43,6 +43,8 @@ main(void)
 	CHECK(p != NULL && p->wdogBase == 0x107d200000UL);
 	CHECK(p != NULL && p->rngBase == 0x107d208000UL);
 	CHECK(p != NULL && p->mboxBase == 0x107c013880UL);
+	/* Pi 5: no firmware power devices (rpipower does not support it). */
+	CHECK(p != NULL && p->powerIdMask == 0);
 	CHECK(rpisocProfileBySmbios(NULL) == NULL);
 	CHECK(rpisocProfileBySmbios("") == NULL);
 	CHECK(rpisocProfileBySmbios("Raspberry Pi 5 Model B Rev 1.0") == NULL);
@@ -56,11 +58,13 @@ main(void)
 	    p->rngBase == 0 && p->mboxBase == 0);
 	CHECK(p != NULL && p->temp.slope == -487 && p->temp.offset == 410040);
 	CHECK(p != NULL && p->temp.validMask == ((1u << 16) | (1u << 10)));
+	CHECK(p != NULL && p->powerIdMask == 0x1ffu);
 
 	p = rpisocProfileByFdt(matchName, "raspberrypi,model-zero-2-w");
 	CHECK(p != NULL && p->board == RPISOC_BOARD_ZERO2W);
 	CHECK(p != NULL && p->temp.reg == 0x04 && p->temp.validMask == 1u << 10);
 	CHECK(p != NULL && p->temp.slope == -538 && p->temp.offset == 412000);
+	CHECK(p != NULL && p->powerIdMask == 0x1ffu);
 
 	/* The SMBIOS name is not a device tree compatible string. */
 	CHECK(rpisocProfileByFdt(matchName, "Raspberry Pi 5 Model B") == NULL);

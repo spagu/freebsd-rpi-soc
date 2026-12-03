@@ -3,6 +3,9 @@
 
 .PATH: ${.CURDIR}/../common
 
+# Installed beside the other third-party modules, not in /boot/kernel.
+KMODDIR?=	/boot/modules
+
 KMOD=	rpitemp
 SRCS=	rpitemp.c rpitemp_core.c rpitemp_sysctl.c rpitemp_fdt.c
 SRCS+=	rpitemp_conv.c rpitemp_hw.c

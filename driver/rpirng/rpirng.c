@@ -107,6 +107,7 @@ rpirngLoad(struct rpirngSoftc *sc)
 	}
 	mtx_init(&sc->mtx, "rpirng", NULL, MTX_SPIN);
 	sc->mtxReady = 1;
+	memset(&sc->stat, 0, sizeof(sc->stat));	/* counters of an earlier load */
 
 	sc->paddr = profile->rngBase;
 	sc->regs = rpisocMap(sc->paddr);

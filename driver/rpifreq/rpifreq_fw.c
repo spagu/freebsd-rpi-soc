@@ -82,14 +82,17 @@ rpifreqFwClockRate(struct rpifreqFw *fw, uint32_t tag, uint32_t *hz)
 	return (0);
 }
 
-/* SET_CLOCK_RATE of the ARM clock; the third value 0 skips turbo. */
+/*
+ * SET_CLOCK_RATE of the ARM clock: clock id and rate, two words, as the
+ * tree's bcm2835_cpufreq sends it [R].
+ */
 int
 rpifreqFwSetClockRate(struct rpifreqFw *fw, uint32_t hz, uint32_t *gotHz)
 {
-	uint32_t val[3] = { RPIFREQ_CLOCK_ARM, hz, 0 };
+	uint32_t val[2] = { RPIFREQ_CLOCK_ARM, hz };
 	int error;
 
-	error = rpifreqFwCall(fw, RPIFREQ_TAG_SET_CLOCK_RATE, val, 3, 3, 2);
+	error = rpifreqFwCall(fw, RPIFREQ_TAG_SET_CLOCK_RATE, val, 2, 2, 2);
 	if (error != 0)
 		return (error);
 	if (val[0] != RPIFREQ_CLOCK_ARM || val[1] == 0)

@@ -24,6 +24,15 @@
 
 #include "rpisoc_board.h"
 
+/*
+ * Firmware power device ids 0..8 (SD card, UART0, UART1, USB host, I2C0,
+ * I2C1, I2C2, SPI, CCP2TX) [R: the vendor's "Mailbox property interface"
+ * page].  Ids 9 and 10 are listed there as unknown on the Pi 4 and are
+ * left out.  Whether each of the 9 exists on a board is asked of the
+ * firmware at attach.  The Pi 5 has none: rpipower does not support it.
+ */
+#define	RPISOC_POWER_IDS_VENDOR	0x1ffu
+
 static const struct rpisocProfile rpisocProfiles[] = {
 	{
 		.board = RPISOC_BOARD_PI5,
@@ -54,6 +63,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.slope = -487,
 			.offset = 410040,
 		},
+		.powerIdMask = RPISOC_POWER_IDS_VENDOR,
 	},
 	{
 		.board = RPISOC_BOARD_ZERO2W,
@@ -67,6 +77,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.slope = -538,
 			.offset = 412000,
 		},
+		.powerIdMask = RPISOC_POWER_IDS_VENDOR,
 	},
 };
 

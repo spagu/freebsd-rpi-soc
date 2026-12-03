@@ -1,0 +1,147 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 3, 2026
+.Dt RPITEMP 4
+.Os
+.Sh NAME
+.Nm rpitemp
+.Nd Raspberry Pi SoC temperature sensor driver
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpitemp_load="YES"
+.Ed
+.Pp
+To load it by hand:
+.Dl kldload rpitemp
+.Sh DESCRIPTION
+The
+.Nm
+driver publishes the temperature of the Broadcom SoC on a Raspberry Pi.
+It only reads the sensor.
+The control register is never written, because the firmware has already
+started the sensor.
+.Pp
+The reading is converted to milli-degrees Celsius as
+.Dq offset + slope * (raw & 0x3ff) .
+The slope and offset come from the coefficients of the
+.Pa /thermal-zones/cpu-thermal
+node of the device tree when the board has one.
+Otherwise the built-in profile of the board is used.
+A reading whose valid bit is clear, or that lies outside \-40 to 150
+degrees Celsius, is counted and answered with
+.Er EIO .
+.Pp
+How the sensor is reached depends on the board:
+.Bl -tag -width "Zero 2 W"
+.It Pi 5
+The module maps the AVS monitor block by physical address and reads it on
+each query.
+The fan driver
+.Pa rp1fan
+reads the same register; neither driver writes it.
+.It Pi 4
+A newbus driver on
+.Dq simple_mfd
+for the
+.Dq brcm,bcm2711-thermal
+device tree node.
+It reads the parent AVS monitor through its syscon.
+.It Zero 2 W
+A newbus driver on
+.Dq simplebus
+for the
+.Dq brcm,bcm2837-thermal
+device tree node, using the register of the node itself.
+.El
+.Pp
+Unloading the module reverses every step of loading and removes the sysctl
+variables it added.
+.Sh HARDWARE
+The
+.Nm
+driver is meant for these boards:
+.Pp
+.Bl -bullet -compact
+.It
+Raspberry Pi 5 Model B
+.It
+Raspberry Pi 4 Model B
+.It
+Raspberry Pi Zero 2 W
+.El
+.Sh LOADER TUNABLES
+The module has no loader tunables.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "dev.cpu.0.temperature"
+.It Va hw.rpitemp.temperature
+(read-only, temperature in tenths of a kelvin)
+The SoC temperature.
+.Xr sysctl 8
+prints it in degrees Celsius.
+Reading it fails with
+.Er EIO
+when the register has no valid value.
+.It Va hw.rpitemp.raw
+(read-only, unsigned integer)
+The last raw register value.
+.It Va hw.rpitemp.invalid
+(read-only, unsigned integer)
+The number of invalid or implausible readings.
+.It Va hw.rpitemp.board
+(read-only, string)
+The name of the board profile in use.
+.It Va hw.rpitemp.slope
+(read-only, integer)
+Milli-degrees Celsius per count.
+.It Va hw.rpitemp.offset
+(read-only, integer)
+Milli-degrees Celsius at count 0.
+.It Va dev.cpu.0.temperature
+(read-only, temperature in tenths of a kelvin)
+The same value as
+.Va hw.rpitemp.temperature .
+It is added only when no other driver already publishes this variable,
+as on the Pi 5, and removed when the module is unloaded.
+.El
+.Sh SEE ALSO
+.Xr rpifreq 4 ,
+.Xr rpirng 4 ,
+.Xr rpiwdog 4 ,
+.Xr loader.conf 5 ,
+.Xr kldload 8 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The driver was loaded and measured on the Raspberry Pi Zero 2 W only.
+There, readings agreed with the firmware's own temperature to within about
+1.5 degrees Celsius.
+The register offset and valid bit of that board rest on this comparison,
+not on a vendor document.
+.Pp
+On the Pi 4 the register offset and the valid bits (16 or 10) are not
+verified on a board.
+On the Pi 5 the register address and coefficients match those that
+.Pa rp1fan
+uses, but this module has not been loaded there.
+.Pp
+Whether loading the module after boot makes the bus probe the already
+attached
+.Dq simple_mfd
+and
+.Dq simplebus
+children again is not verified on the Pi 4.

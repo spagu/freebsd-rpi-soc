@@ -66,6 +66,7 @@ struct rpisocProfile {
 	uint64_t		wdogBase;	/* power management block */
 	uint64_t		rngBase;	/* RNG200 block */
 	uint64_t		mboxBase;	/* VideoCore mailbox */
+	uint32_t		powerIdMask;	/* firmware power devices, bit = id */
 };
 
 /* Size mapped for each block found by address. */

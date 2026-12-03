@@ -37,6 +37,7 @@ One line in the compat table: `brcm,bcm2712-pm` with the BCM2835 PM layout. Kept
 
 - Applied with `patch -p1 -C` and then `patch -p1` to copies of the three files of the 15.1 tree, alone and in series; the result matches the files that were built **[M]**. The same with BSD `patch(1)` on a Pi 4 against copies of its 15.1 sources **[M]**.
 - Built, never loaded: the patched `bcm2835_wdog.c` and `bcm2835_rng.c` with a small consumer that calls every exported function, as a throwaway kernel module against the 15.1 sources on a Pi 4, for aarch64, for armv7, and for aarch64 with `BCM2835_RNG_DEBUG_REGISTERS`, with the kernel's `-Werror`: no warnings **[M]**. The unpatched files build the same way with no warnings **[M]**.
+- 0001 and 0002 apply to FreeBSD main with `patch -p1`, alone and in series, without offset or fuzz; the three files they touch are the same in main as in 15.1 **[M]**. Added lines stay within 80 columns **[M]**.
 - Not run on any board: the register sequences are moved, not changed, but the attachment without a device tree and the new detach paths are **[U]** until a module uses them on a board.
 
 ## What changes in the modules once 0001 and 0002 are in the tree

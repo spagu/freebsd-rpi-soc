@@ -1,0 +1,285 @@
+#!/bin/sh
+# Harness of test_tools.sh: stub commands, state helpers, assertions.
+# Sourced; expects $here (tests/), $tools (tools/), $work (scratch).
+#
+# Stubs live in $work/bin and are put first in PATH.  Their state is in
+# $STUB_STATE:  val/OID  value printed by `sysctl -n OID`
+#               seq/OID  lines printed in turn, cyclic; a line FAIL = error
+#               fail/OID read error     noset/OID  set ignored
+#               setfail/OID  set refused   loaded/MOD  loaded module
+#               kfail/load.MOD (empty or N), kfail/unload.MOD  kldload/kldunload fail
+#               calls    log of every stub call
+
+STUB_STATE=$work/state
+export STUB_STATE
+mkdir -p "$work/bin"
+realMktemp=$(command -v mktemp)
+
+stub() { # name; body on stdin
+	{ printf '#!/bin/sh\nS=$STUB_STATE\n'; cat; } >"$work/bin/$1"
+	chmod +x "$work/bin/$1"
+}
+
+stub sysctl <<'EOF2'
+echo "sysctl $*" >>"$S/calls"
+if [ "$1" = -N ]; then
+	shift
+	found=1
+	for p in "$@"; do ls "$S/val" 2>/dev/null | grep "^$p" && found=0; done
+	exit $found
+fi
+if [ "$1" = -n ]; then
+	oid=$2
+	[ ! -f "$S/fail/$oid" ] || { echo "sysctl: $oid: Input/output error" >&2; exit 1; }
+	if [ -f "$S/seq/$oid" ]; then
+		n=$(wc -l <"$S/seq/$oid")
+		i=$(cat "$S/idx/$oid" 2>/dev/null || echo 0)
+		mkdir -p "$S/idx"
+		echo $((i + 1)) >"$S/idx/$oid"
+		line=$(sed -n "$((i % n + 1))p" "$S/seq/$oid")
+		[ "$line" != FAIL ] || exit 1
+		echo "$line"
+		exit 0
+	fi
+	[ -f "$S/val/$oid" ] || { echo "sysctl: unknown oid '$oid'" >&2; exit 1; }
+	cat "$S/val/$oid"
+	exit 0
+fi
+case "$1" in
+*=*)
+	oid=${1%%=*}
+	[ ! -f "$S/setfail/$oid" ] || exit 1
+	if [ ! -f "$S/noset/$oid" ]; then
+		echo "${1#*=}" >"$S/val/$oid"
+		# a domain's enable also moves its state
+		case "$oid" in *.enable) echo "${1#*=}" >"$S/val/${oid%.enable}.state" ;; esac
+	fi
+	exit 0 ;;
+esac
+exit 1
+EOF2
+
+stub kldload <<'EOF2'
+echo "kldload $*" >>"$S/calls"
+b=$(basename "$1" .ko)
+# kfail/load.MOD: empty = always fails, a number N = only the Nth load fails
+if [ -f "$S/kfail/load.$b" ]; then
+	want=$(cat "$S/kfail/load.$b")
+	n=$(cat "$S/kfail/count.$b" 2>/dev/null || echo 0)
+	n=$((n + 1))
+	echo "$n" >"$S/kfail/count.$b"
+	if [ -z "$want" ] || [ "$want" = "$n" ]; then
+		echo "kldload: $b: failed" >&2
+		exit 1
+	fi
+fi
+touch "$S/loaded/$b"
+EOF2
+
+stub kldunload <<'EOF2'
+echo "kldunload $*" >>"$S/calls"
+[ ! -f "$S/kfail/unload.$1" ] || exit 1
+[ -f "$S/loaded/$1" ] || exit 1
+# a watchdog that is armed keeps rpiwdog loaded, as the real module does
+if [ "$1" = rpiwdog ] && [ "$(cat "$S/val/hw.rpiwdog.timeout_ms" 2>/dev/null || echo 0)" != 0 ]; then
+	exit 1
+fi
+# rpipower puts back the domains it switched, unless told not to
+if [ "$1" = rpipower ] && [ ! -f "$S/power.norestore" ]; then
+	for f in "$S"/power.orig/*; do
+		[ -f "$f" ] && cp "$f" "$S/val/dev.rpipower.0.domain.$(basename "$f").state"
+	done
+fi
+rm -f "$S/loaded/$1"
+EOF2
+
+stub kldstat <<'EOF2'
+[ "$1" = -q ] && [ "$2" = -n ] && [ -f "$S/loaded/$3" ]
+EOF2
+
+stub kenv <<'EOF2'
+echo "kenv $*" >>"$S/calls"
+mkdir -p "$S/kenv"
+[ ! -f "$S/kenvfail" ] || exit 1
+case "$1" in
+-u) rm -f "$S/kenv/$2" ;;
+-q) [ -f "$S/kenv/$2" ] && cat "$S/kenv/$2" ;;
+*=*) echo "${1#*=}" >"$S/kenv/${1%%=*}" ;;
+*) [ -f "$S/kenv/$1" ] && cat "$S/kenv/$1" ;;
+esac
+EOF2
+
+stub id <<'EOF2'
+echo "${STUB_UID:-0}"
+EOF2
+
+stub sleep <<'EOF2'
+echo "sleep $*" >>"$S/calls"
+[ -z "${STUB_REALSLEEP:-}" ] || /bin/sleep 0.05
+exit 0
+EOF2
+
+stub date <<'EOF2'
+t=$(cat "$S/clock" 2>/dev/null || echo 1000)
+echo $((t + ${STUB_DATE_STEP:-2})) >"$S/clock"
+echo "$t"
+EOF2
+
+stub dd <<'EOF2'
+echo "dd $*" >>"$S/calls"
+n=$(cat "$S/ddcount" 2>/dev/null || echo 0)
+n=$((n + 1))
+echo "$n" >"$S/ddcount"
+[ "$n" != "$(cat "$S/ddfail" 2>/dev/null)" ]
+EOF2
+
+stub dtc <<'EOF2'
+echo "dtc $*" >>"$S/calls"
+for last; do :; done
+! grep -qx "$(basename "$last")" "$S/dtcfail" 2>/dev/null || exit 1
+cat "$S/dtc.out"
+EOF2
+
+stub acpidump <<'EOF2'
+echo "acpidump $*" >>"$S/calls"
+[ ! -f "$S/acpifail" ] || exit 1
+cat "$S/acpidump.out"
+EOF2
+
+stub devinfo <<'EOF2'
+[ ! -f "$S/devinfofail" ] || exit 1
+cat "$S/devinfo.out"
+EOF2
+
+stub service <<'EOF2'
+echo "service $*" >>"$S/calls"
+case "$2" in
+onestatus) [ -f "$S/powerd.running" ] ;;
+onestop) rm -f "$S/powerd.running" ;;
+onestart) touch "$S/powerd.running" ;;
+esac
+EOF2
+
+# A background process that stands in for a daemon: TERM disarms (unless
+# told not to) and removes the pid file, like watchdogd(8) does.
+stub watchdogd <<'EOF2'
+echo "watchdogd $*" >>"$S/calls"
+while [ $# -gt 0 ]; do
+	[ "$1" != -P ] || pf=$2
+	shift
+done
+[ ! -f "$S/wdfail" ] || exit 1
+if [ ! -f "$S/wdnoarm" ]; then
+	cat "$S/wdvalue" 2>/dev/null >"$S/val/hw.rpiwdog.timeout_ms" ||
+	    echo 8589 >"$S/val/hw.rpiwdog.timeout_ms"
+	c=$(cat "$S/val/hw.rpiwdog.armed_count" 2>/dev/null || echo 0)
+	echo $((c + 1)) >"$S/val/hw.rpiwdog.armed_count"
+fi
+(
+	trap '[ -f "$S/wdnodisarm" ] || echo 0 >"$S/val/hw.rpiwdog.timeout_ms"; rm -f "$pf"; exit 0' TERM
+	while :; do /bin/sleep 0.05; done
+) >/dev/null 2>&1 &
+[ -f "$S/wdnopid" ] || echo $! >"$pf"
+echo $! >>"$S/pids"
+EOF2
+
+stub powerd <<'EOF2'
+echo "powerd $*" >>"$S/calls"
+while [ $# -gt 0 ]; do
+	[ "$1" != -P ] || pf=$2
+	shift
+done
+[ -f "$S/powerdnoraise" ] || cat "$S/powerd.target" >"$S/val/dev.cpu.0.freq"
+(
+	trap 'echo t >>"$S/powerd.terms"; exit 0' TERM
+	while :; do /bin/sleep 0.05; done
+) >/dev/null 2>&1 &
+echo $! >"$pf"
+echo $! >>"$S/pids"
+EOF2
+
+# a busy-loop stand-in: records that it was told to stop
+stub busy <<'EOF2'
+echo $$ >>"$S/pids"
+trap 'echo t >>"$S/busy.terms"; exit 0' TERM
+while :; do /bin/sleep 0.05; done
+EOF2
+
+{
+	printf '#!/bin/sh\nS=$STUB_STATE\n'
+	printf '[ -z "${STUB_MKTEMP_FAIL:-}" ] || exit 1\nexec %s "$@"\n' "$realMktemp"
+} >"$work/bin/mktemp"
+chmod +x "$work/bin/mktemp"
+
+# ---- state helpers --------------------------------------------------------
+
+newCase() {
+	for pid in $(cat "$STUB_STATE/pids" 2>/dev/null); do kill -9 "$pid" 2>/dev/null; done
+	rm -rf "$STUB_STATE"
+	mkdir -p "$STUB_STATE/val" "$STUB_STATE/seq" "$STUB_STATE/idx" \
+	    "$STUB_STATE/fail" "$STUB_STATE/noset" "$STUB_STATE/setfail" \
+	    "$STUB_STATE/loaded" "$STUB_STATE/kfail"
+	: >"$STUB_STATE/calls"
+}
+
+setOid() { printf '%s\n' "$2" >"$STUB_STATE/val/$1"; }
+setSeq() { oid=$1; shift; printf '%s\n' "$@" >"$STUB_STATE/seq/$oid"; }
+setFlag() { : >"$STUB_STATE/$1"; }
+setFlagTo() { printf '%s\n' "$2" >"$STUB_STATE/$1"; }
+markFail() { : >"$STUB_STATE/$1/$2"; }
+failNthLoad() { printf '%s\n' "$2" >"$STUB_STATE/kfail/load.$1"; }
+markLoaded() { : >"$STUB_STATE/loaded/$1"; }
+dropOid() { rm -f "$STUB_STATE/val/$1"; }
+
+# ---- run and assert ---------------------------------------------------------
+
+caseName=""
+rc=0
+
+# runTool SCRIPT [ARG...]: runs tools/SCRIPT with the stubs first in PATH.
+runTool() {
+	script=$1
+	shift
+	PATH="$work/bin:$PATH" sh "$tools/$script" "$@" >"$work/out" 2>&1
+	rc=$?
+}
+
+note() { printf '%s %s\n' "$1" "$2" >>"$work/results"; }
+
+# expect DESCRIPTION COMMAND...: one assertion.
+expect() {
+	d=$1
+	shift
+	if "$@"; then
+		note ok "$caseName: $d"
+	else
+		note FAIL "$caseName: $d"
+		printf 'FAIL %s: %s\n' "$caseName" "$d" >&2
+		sed 's/^/    | /' "$work/out" >&2
+	fi
+}
+
+hasOut() { grep -q -e "$1" "$work/out"; }
+hasCall() { grep -q -e "$1" "$STUB_STATE/calls"; }
+# rp1fan is the fan module the case starts with; the rest must be gone
+noModules() { [ -z "$(ls "$STUB_STATE/loaded" | grep -v "^rp1fan$")" ]; }
+isRc() { [ "$rc" -eq "$1" ]; }
+notOut() { ! grep -q -e "$1" "$work/out"; }
+
+expectRc() { expect "exit status $1" isRc "$1"; }
+expectOut() { expect "output has '$1'" hasOut "$1"; }
+expectNoOut() { expect "output lacks '$1'" notOut "$1"; }
+expectCall() { expect "stub saw '$1'" hasCall "$1"; }
+expectClean() { expect "no module left loaded" noModules; }
+
+# expectResult NAME "pass=K total=N"
+expectResult() { expect "RESULT $1 $2" hasOut "^RESULT $1 $2\( \|\$\)"; }
+
+# runCase FUNCTION: one case in a subshell, so its variables do not leak.
+runCase() {
+	(
+		caseName=$1
+		newCase
+		"$1"
+	)
+}

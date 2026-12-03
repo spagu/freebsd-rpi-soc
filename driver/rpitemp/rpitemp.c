@@ -102,6 +102,8 @@ rpitempModEvent(module_t mod __unused, int event, void *arg __unused)
 		return (rpitempLoad());
 	case MOD_UNLOAD:
 		return (rpitempUnloadMapped());
+	case MOD_SHUTDOWN:
+		return (0);
 	default:
 		return (EOPNOTSUPP);
 	}

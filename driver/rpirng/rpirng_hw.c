@@ -67,7 +67,8 @@ rpirngHwRead(volatile uint32_t *regs, void *buf, unsigned int count,
 		return (0);
 	}
 	stat->emptyRun = 0;
-	words = (count + sizeof(word) - 1) / sizeof(word);
+	/* Not (count + 3) / 4: that wraps for a count near UINT_MAX. */
+	words = count / sizeof(word) + (count % sizeof(word) != 0);
 	if (words > avail)
 		words = avail;
 	for (done = 0; words > 0; words--) {

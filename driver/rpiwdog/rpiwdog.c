@@ -45,17 +45,17 @@ static void
 rpiwdogHandler(void *arg, u_int cmd, int *error)
 {
 	struct rpiwdogSoftc *sc = arg;
-	uint32_t ticks;
+	uint32_t timerTicks;
 
 	mtx_lock(&sc->mtx);
 	if (sc->stopping) {
 		mtx_unlock(&sc->mtx);
 		return;
 	}
-	switch (rpiwdogCmdDecode(cmd, &ticks)) {
+	switch (rpiwdogCmdDecode(cmd, &timerTicks)) {
 	case RPIWDOG_CMD_ARM:
-		rpiwdogHwArm(sc->regs, ticks);
-		atomic_store_32(&sc->timeoutMs, rpiwdogTicksToMs(ticks));
+		rpiwdogHwArm(sc->regs, timerTicks);
+		atomic_store_32(&sc->timeoutMs, rpiwdogTicksToMs(timerTicks));
 		atomic_store_32(&sc->armedCount, sc->armedCount + 1);
 		*error = 0;
 		break;
@@ -133,8 +133,12 @@ rpiwdogUnload(void)
 	EVENTHANDLER_DEREGISTER(watchdog_list, sc->tag);
 	sc->tag = NULL;
 
-	if (rpiwdogHwIsArmed(sc->regs))
-		rpiwdogHwDisarm(sc->regs);
+	/*
+	 * Load never arms the timer and every disarm path above has
+	 * already stopped it (timeoutMs is 0), so there is nothing of
+	 * ours left to stop.  A timer that was running before load
+	 * belongs to whoever started it and is left alone.
+	 */
 	rpisocUnmap(sc->regs, sc->base);
 	sc->regs = NULL;
 	mtx_destroy(&sc->mtx);
@@ -150,6 +154,8 @@ rpiwdogModEvent(module_t mod __unused, int event, void *arg __unused)
 		return (rpiwdogLoad());
 	case MOD_UNLOAD:
 		return (rpiwdogUnload());
+	case MOD_SHUTDOWN:
+		return (0);
 	default:
 		return (EOPNOTSUPP);
 	}
