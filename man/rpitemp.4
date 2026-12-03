@@ -127,17 +127,20 @@ The
 driver was written by
 .An spagu .
 .Sh CAVEATS
-The driver was loaded and measured on the Raspberry Pi Zero 2 W only.
-There, readings agreed with the firmware's own temperature to within about
-1.5 degrees Celsius.
+The driver was loaded and measured on the Raspberry Pi Zero 2 W and the
+Raspberry Pi 5.
+On the Zero 2 W, readings agreed with the firmware's own temperature to
+within about 1.5 degrees Celsius.
 The register offset and valid bit of that board rest on this comparison,
 not on a vendor document.
+On the Pi 5, beside
+.Pa rp1fan ,
+the two modules' readings differ on average by less than 0.2 degrees;
+single readings move by a few register codes (about 0.55 degrees each)
+from one read to the next.
 .Pp
 On the Pi 4 the register offset and the valid bits (16 or 10) are not
 verified on a board.
-On the Pi 5 the register address and coefficients match those that
-.Pa rp1fan
-uses, but this module has not been loaded there.
 .Pp
 Whether loading the module after boot makes the bus probe the already
 attached

@@ -7,9 +7,10 @@
 /*
  * The board profiles.  The source and mark of every number is in
  * docs/modules.md.  Pi 5: the temperature block and its conversion are
- * the ones rp1fan reads on this board [M]; the other Pi 5 addresses
- * are unconfirmed [U] until read from the device tree the firmware
- * leaves on the boot partition.  Pi 4 and Zero 2 W: the coefficients
+ * the ones rp1fan reads on this board [M]; the other block addresses
+ * and the mailbox DMA window are the device tree the firmware leaves on
+ * the boot partition, the soc bus at 0x10_0000_0000 [M: dtc on the
+ * board].  Pi 4 and Zero 2 W: the coefficients
  * are each board's device tree "coefficients" (rpitemp reads the
  * property itself and uses these only when it is missing).
  */
@@ -50,6 +51,12 @@ static const struct rpisocProfile rpisocProfiles[] = {
 		.wdogBase = 0x107d200000UL,
 		.rngBase = 0x107d208000UL,
 		.mboxBase = 0x107c013880UL,
+		/* soc dma-ranges: bus 0xc0000000 = CPU 0, 1 GiB */
+		.mboxDma = {
+			.cpuBase = 0,
+			.size = 0x40000000UL,
+			.busBase = 0xc0000000u,
+		},
 	},
 	{
 		.board = RPISOC_BOARD_PI4,
@@ -107,4 +114,22 @@ rpisocProfileByFdt(bool (*isCompatible)(const char *, void *), void *arg)
 		    isCompatible(rpisocProfiles[i].match, arg))
 			return (&rpisocProfiles[i]);
 	return (NULL);
+}
+
+bool
+rpisocDmaBusAddr(const struct rpisocDmaWindow *w, uint64_t phys,
+    uint64_t len, uint32_t *bus)
+{
+	uint64_t off, addr;
+
+	if (len == 0 || phys < w->cpuBase)
+		return (false);
+	off = phys - w->cpuBase;
+	if (off >= w->size || len > w->size - off)
+		return (false);
+	addr = (uint64_t)w->busBase + off;
+	if (addr + len - 1 > UINT32_MAX)
+		return (false);
+	*bus = (uint32_t)addr;
+	return (true);
 }

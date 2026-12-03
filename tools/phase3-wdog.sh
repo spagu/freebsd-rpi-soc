@@ -81,7 +81,7 @@ count0=$(readNumber hw.rpiwdog.armed_count)
 mustPass "hw.rpiwdog.armed_count readable" test -n "$count0"
 
 onCleanup stopDog
-mustPass "watchdogd -t 8 starts" watchdogd -t 8 -P "$pidFile"
+mustPass "watchdogd -t 8 starts" watchdogd -t 8 -I "$pidFile"
 dogPid=$(cat "$pidFile" 2>/dev/null)
 mustPass "watchdogd left a pid" test -n "$dogPid"
 sleep "$settle"

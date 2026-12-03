@@ -54,6 +54,19 @@ struct rpisocTempProfile {
 };
 
 /*
+ * How the VideoCore sees memory that the CPU hands it through the
+ * mailbox: CPU physical addresses cpuBase .. cpuBase + size - 1 appear
+ * at bus addresses busBase + (phys - cpuBase).  It is the device tree's
+ * dma-ranges of the bus the mailbox sits on.  size 0: no window known,
+ * the own mailbox client cannot be used.
+ */
+struct rpisocDmaWindow {
+	uint64_t	cpuBase;
+	uint64_t	size;
+	uint32_t	busBase;
+};
+
+/*
  * A physical address of 0 means the block is not reached by address on
  * this board: the device tree attaches the tree's own driver instead.
  */
@@ -66,6 +79,7 @@ struct rpisocProfile {
 	uint64_t		wdogBase;	/* power management block */
 	uint64_t		rngBase;	/* RNG200 block */
 	uint64_t		mboxBase;	/* VideoCore mailbox */
+	struct rpisocDmaWindow	mboxDma;	/* buffers handed to it */
 	uint32_t		powerIdMask;	/* firmware power devices, bit = id */
 };
 
@@ -85,5 +99,14 @@ const struct rpisocProfile *rpisocProfileBySmbios(const char *product);
 const struct rpisocProfile *rpisocProfileByFdt(
 		    bool (*isCompatible)(const char *compat, void *arg),
 		    void *arg);
+
+/*
+ * The bus address at which the VideoCore sees the `len` bytes at CPU
+ * physical address `phys`, through `w`.  False when any of the bytes is
+ * outside the window, when `len` is 0, or when the bus address does
+ * not fit in 32 bits; `*bus` is then left alone.
+ */
+bool	rpisocDmaBusAddr(const struct rpisocDmaWindow *w, uint64_t phys,
+	    uint64_t len, uint32_t *bus);
 
 #endif /* _RPISOC_BOARD_H_ */

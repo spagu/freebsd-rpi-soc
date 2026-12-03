@@ -9,9 +9,10 @@
  * the firmware can reach, and runs one exchange at a time.  The register
  * protocol is rpifreq_mbox_hw.c, the message format rpifreq_prop.c.
  *
- * The buffer is below 4 GiB and 16-byte aligned.  Its bus address is its
- * physical address [U: rpifreq_fw.c says how to check; until then the
- * client runs only with hw.rpifreq.mailbox=1].  The CPU caches are
+ * The buffer is 16-byte aligned and inside the profile's mailbox DMA
+ * window; the firmware is handed its bus address in that window (Pi 5:
+ * the first GiB, at bus 0xc0000000, as the soc bus's dma-ranges in the
+ * firmware's device tree say [M]).  The CPU caches are
  * written back and invalidated before the request and invalidated
  * after the reply; whether the firmware is coherent with them is
  * unknown [U: a wrong reply or a stale buffer would show as EIO from
@@ -49,7 +50,8 @@ rpifreqMboxDelay(void *arg __unused, uint32_t us)
 }
 
 int
-rpifreqMboxOpen(struct rpifreqMbox *m, uint64_t base)
+rpifreqMboxOpen(struct rpifreqMbox *m, uint64_t base,
+    const struct rpisocDmaWindow *dma)
 {
 
 	memset(m, 0, sizeof(*m));
@@ -57,9 +59,15 @@ rpifreqMboxOpen(struct rpifreqMbox *m, uint64_t base)
 	sx_init(&m->lock, "rpifreq mbox");
 	m->lockInit = true;
 
+	if (dma->size == 0) {
+		rpifreqMboxClose(m);
+		return (ENXIO);
+	}
 	m->buf = contigmalloc(RPIFREQ_BUF_BYTES, M_RPIFREQ, M_WAITOK | M_ZERO,
-	    0, BUS_SPACE_MAXADDR_32BIT, RPIFREQ_BUF_ALIGN, 0);
-	if (m->buf == NULL) {
+	    dma->cpuBase, dma->cpuBase + dma->size - 1, RPIFREQ_BUF_ALIGN, 0);
+	if (m->buf == NULL ||
+	    !rpisocDmaBusAddr(dma, vtophys(m->buf), RPIFREQ_BUF_BYTES,
+	    &m->busAddr)) {
 		rpifreqMboxClose(m);
 		return (ENOMEM);
 	}
@@ -109,8 +117,7 @@ rpifreqMboxProperty(struct rpifreqMbox *m, uint32_t tag, uint32_t *val,
 		return (EINVAL);
 	}
 	cpu_dcache_wbinv_range(m->buf, size);
-	error = rpifreqMboxCall(&m->hw, RPIFREQ_MBOX_CHAN_PROP,
-	    (uint32_t)vtophys(m->buf));
+	error = rpifreqMboxCall(&m->hw, RPIFREQ_MBOX_CHAN_PROP, m->busAddr);
 	cpu_dcache_inv_range(m->buf, size);
 	if (error == 0)
 		error = rpifreqPropParse(m->buf, RPIFREQ_MSG_MAX_WORDS, tag,

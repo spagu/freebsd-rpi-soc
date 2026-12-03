@@ -165,7 +165,7 @@ EOF2
 stub watchdogd <<'EOF2'
 echo "watchdogd $*" >>"$S/calls"
 while [ $# -gt 0 ]; do
-	[ "$1" != -P ] || pf=$2
+	[ "$1" != -I ] || pf=$2
 	shift
 done
 [ ! -f "$S/wdfail" ] || exit 1

@@ -29,6 +29,38 @@ matchNone(const char *compat, void *arg)
 	return (false);
 }
 
+/* rpisocDmaBusAddr: inside, at the edges, outside, and overflow. */
+static void
+testDmaBusAddr(void)
+{
+	const struct rpisocDmaWindow pi5 = { 0, 0x40000000UL, 0xc0000000u };
+	const struct rpisocDmaWindow off = { 0x1000, 0x2000, 0x10 };
+	const struct rpisocDmaWindow wide = { 0, 0x200000000UL, 0 };
+	const struct rpisocDmaWindow none = { 0, 0, 0 };
+	uint32_t bus;
+
+	bus = 7;
+	CHECK(rpisocDmaBusAddr(&pi5, 0, 64, &bus) && bus == 0xc0000000u);
+	CHECK(rpisocDmaBusAddr(&pi5, 0x12345670, 64, &bus) &&
+	    bus == 0xd2345670u);
+	CHECK(rpisocDmaBusAddr(&pi5, 0x3fffffc0, 64, &bus) &&
+	    bus == 0xffffffc0u);
+	bus = 7;
+	CHECK(!rpisocDmaBusAddr(&pi5, 0x3fffffc1, 64, &bus) && bus == 7);
+	CHECK(!rpisocDmaBusAddr(&pi5, 0x40000000, 1, &bus) && bus == 7);
+	CHECK(!rpisocDmaBusAddr(&pi5, 0x100000000UL, 16, &bus));
+	CHECK(!rpisocDmaBusAddr(&pi5, 0, 0, &bus));
+	CHECK(!rpisocDmaBusAddr(&pi5, 0, 0x40000001UL, &bus));
+	CHECK(!rpisocDmaBusAddr(&none, 0, 16, &bus));
+	/* Below the window's CPU base, and an offset window. */
+	CHECK(!rpisocDmaBusAddr(&off, 0xfff, 16, &bus));
+	CHECK(rpisocDmaBusAddr(&off, 0x1010, 16, &bus) && bus == 0x20);
+	/* Inside the window but past 32 bits on the bus side. */
+	CHECK(rpisocDmaBusAddr(&wide, 0xfffffff0UL, 16, &bus) &&
+	    bus == 0xfffffff0u);
+	CHECK(!rpisocDmaBusAddr(&wide, 0xfffffff0UL, 17, &bus));
+}
+
 int
 main(void)
 {
@@ -43,6 +75,9 @@ main(void)
 	CHECK(p != NULL && p->wdogBase == 0x107d200000UL);
 	CHECK(p != NULL && p->rngBase == 0x107d208000UL);
 	CHECK(p != NULL && p->mboxBase == 0x107c013880UL);
+	CHECK(p != NULL && p->mboxDma.cpuBase == 0 &&
+	    p->mboxDma.size == 0x40000000UL &&
+	    p->mboxDma.busBase == 0xc0000000u);
 	/* Pi 5: no firmware power devices (rpipower does not support it). */
 	CHECK(p != NULL && p->powerIdMask == 0);
 	CHECK(rpisocProfileBySmbios(NULL) == NULL);
@@ -59,6 +94,7 @@ main(void)
 	CHECK(p != NULL && p->temp.slope == -487 && p->temp.offset == 410040);
 	CHECK(p != NULL && p->temp.validMask == ((1u << 16) | (1u << 10)));
 	CHECK(p != NULL && p->powerIdMask == 0x1ffu);
+	CHECK(p != NULL && p->mboxDma.size == 0);
 
 	p = rpisocProfileByFdt(matchName, "raspberrypi,model-zero-2-w");
 	CHECK(p != NULL && p->board == RPISOC_BOARD_ZERO2W);
@@ -70,5 +106,6 @@ main(void)
 	CHECK(rpisocProfileByFdt(matchName, "Raspberry Pi 5 Model B") == NULL);
 	CHECK(rpisocProfileByFdt(matchNone, NULL) == NULL);
 
+	testDmaBusAddr();
 	return (CHECK_DONE("test_board"));
 }

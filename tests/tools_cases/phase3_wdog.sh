@@ -17,7 +17,7 @@ case_wdog_pass() {
 	expectRc 0
 	expectResult $wdName "pass=11 total=11"
 	expectOut 'armed=0:1'
-	expectCall 'watchdogd -t 8 -P '
+	expectCall 'watchdogd -t 8 -I '
 	expectClean
 	expect "disarmed" grep -qx 0 "$STUB_STATE/val/hw.rpiwdog.timeout_ms"
 }
