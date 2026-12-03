@@ -121,21 +121,21 @@ The
 driver was written by
 .An spagu .
 .Sh CAVEATS
-The module builds, but it has not been loaded on a Raspberry Pi 5.
-Nothing in this page about its runtime behaviour is verified on a board.
-.Pp
-The physical address of the VideoCore mailbox is not confirmed against the
-device tree of the board.
-The own mailbox client places its message buffer below 4 GiB and takes its
-bus address to be its physical address; this is not verified.
-A wrong address could let the firmware write into memory that belongs to
-the kernel.
-This is why the own client is off unless
-.Va hw.rpifreq.mailbox
-is set.
-.Pp
-Whether the firmware accepts a clock set from this driver while it
-manages voltage and frequency itself is not verified, and neither is
-whether a
+On the Raspberry Pi 5 booted through ACPI no
 .Dq bcm2835_firmware
-device is attached on the Pi 5.
+device is attached, so the driver needs the own mailbox client and
+.Va hw.rpifreq.mailbox
+set to 1.
+The mailbox address and the window through which the firmware sees the
+message buffer (the first GiB of memory at bus address 0xc0000000) are
+those of the device tree the firmware leaves on the boot partition; the
+client has exchanged messages with the firmware on a Pi 5.
+A wrong window could let the firmware write into memory that belongs to
+the kernel, which is why the own client stays off by default.
+.Pp
+With
+.Cm force_turbo=1
+in the firmware's
+.Pa config.txt
+the firmware reports the same minimum and maximum ARM clock, and the
+driver offers a single level.
