@@ -10,21 +10,23 @@ Why
   So that bcmwd attaches on a BCM2712 (Raspberry Pi 5) booted with a
   device tree whose PM node carries that compatible.
 
-State: unverified
+State: partly checked
   Nothing in the FreeBSD tree outside contrib/ names this compatible,
   and no vendor document at hand describes the BCM2712 PM block.  The
-  compatible string and the claim that the layout equals BCM2835's are
-  both unchecked.  The Pi 5 boots FreeBSD through UEFI/ACPI, where
-  this table is never consulted; it only matters for a device tree
-  boot.  Checks that settle it, in this order:
-  1. The device tree the Pi 5 firmware leaves on the boot partition
-     (dtc -I dtb -O dts): the PM node's compatible strings and reg.
-  2. On the board, with the watchdog off, read RSTC and WDOG at that
-     base + 0x1c and + 0x24 and compare with the same reads on a Pi 4,
-     where bcmwd's layout is known to work.
-  3. Arm for a few seconds with the patched driver, check that WDOG
-     counts down in 20 bits, let it lapse, and confirm a full reset.
-  Send only after 1-3 hold.  Applies on top of 0001 (and also alone).
+  Pi 5 boots FreeBSD through UEFI/ACPI, where this table is never
+  consulted; it only matters for a device tree boot.  Checks, in order:
+  1. Done: the device tree the Pi 5 firmware leaves on the boot
+     partition has /soc/watchdog@7d200000, compatible
+     "brcm,bcm2712-pm" alone (no bcm2835 fallback), reg 0x308 bytes,
+     reg-names "pm"; soc ranges put it at 0x10_7d20_0000.
+  2. Partly done: with the BCM2835 offsets (RSTC +0x1c, WDOG +0x24)
+     from the rpiwdog module, RSTC read idle at load, watchdogd -t 8
+     armed it, and stopping watchdogd reset the board, 2 of 2 runs.
+     Not done: the same reads compared with a Pi 4, and WDOG read
+     counting down.
+  3. Not done: a run with this patch applied, on a Pi 5 booted with a
+     device tree.
+  Send only after 3.  Applies on top of 0001 (and also alone).
 
 Tested
   Build only with 0001 and 0002 (see there).  Not run on hardware.

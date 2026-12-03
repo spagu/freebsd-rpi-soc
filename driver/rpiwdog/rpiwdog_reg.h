@@ -13,9 +13,10 @@
  *     (UPSTREAM_DTB_REGS_OFFSET), so 0x1c, 0x20, 0x24 here; password
  *     0x5a in bits 31:24; timer mask 0x000fffff, seconds << 16; WRCFG
  *     clear 0xffffffcf, full reset 0x20, stop value 0x102.
- * [U] The Pi 5's block has this layout.  Check: the compatible string of
- *     the power management node in the device tree the Pi 5's firmware
- *     leaves on the boot partition, and RSTC read back before arming.
+ * [M] Pi 5: the firmware's device tree names the block "brcm,bcm2712-pm"
+ *     at 0x107d200000, 0x308 bytes.  With this layout, watchdogd -t 8
+ *     armed it (8589 ms) and, stopped, let it reset the board (2 of 2).
+ *     No vendor document describes the BCM2712 PM registers.
  */
 
 #ifndef _RPIWDOG_REG_H_
