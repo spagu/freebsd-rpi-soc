@@ -22,13 +22,14 @@ Each module compiles the two common files into itself. Kernel-independent code s
 | --- | --- | --- | --- | --- |
 | Pi 5 | SMBIOS product `Raspberry Pi 5 Model B` | by physical address | `0x107d542000` + `0x200`, valid bit 16 **[M]** | −550, 450000 **[M]** |
 | Pi 4 | device tree root `raspberrypi,4-model-b` | through the device tree | AVS monitor + `0x200` **[U]**, valid bits 16 or 10 **[U]** | −487, 410040 **[M]** |
-| Zero 2 W | device tree root `raspberrypi,model-zero-2-w` | through the device tree | thermal block + `0x04` **[U]**, valid bit 10 **[U]** | −538, 412000 **[U]** |
+| Zero 2 W | device tree root `raspberrypi,model-zero-2-w` | through the device tree | thermal block + `0x04` **[M]**, valid bit 10 **[M]** | −538, 412000 **[M]** |
 
 Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbers come from:
 
 - Pi 5: the fan module reads this register on this board and converts it with these coefficients **[M]** (its `driver/rp1fan_reg.h` **[R]**).
 - Pi 4: the board's own device tree has `/thermal-zones/cpu-thermal` `coefficients` = `fffffe19 000641b8`, that is −487, 410040, and a `brcm,bcm2711-thermal` node under `avs-monitor@7d5d2000` **[M]** (`ofwdump`).
-- The register offsets and valid bits of the Pi 4 and Zero 2 W sensors, and the Zero 2 W's coefficients, have no source yet **[U]**. Check: phase 4 compares `hw.rpitemp.raw` and `hw.rpitemp.temperature` with the firmware's `dev.cpu.0.temperature` on each board, and reads the Zero 2 W's coefficients with `ofwdump -P coefficients -R /thermal-zones/cpu-thermal`.
+- Zero 2 W: the board's device tree has `/thermal-zones/cpu-thermal` `coefficients` = `fffffde6 00064960`, that is −538, 412000, and `thermal@7e212000` with `compatible` `brcm,bcm2837-thermal` and `reg` of 8 bytes **[M]** (`ofwdump`). `rpitemp` attached to that node on `simplebus` after `kldload` (the bus probed the new driver again). Reading the node's register at `+0x04` gave raw values 1672 to 1717, all with bit 10 set; with the coefficients above they differ from the firmware's `dev.cpu.0.temperature` by −1.5 to +1.3 °C over 1380 samples (mean +0.1 °C) and both rise together under load (correlation 0.996 over 280 samples, 41 to 63 °C) **[M]**. No FreeBSD source or vendor document in reach names the register layout, so the offset and valid bit rest on this match **[M]**, not on a document.
+- The register offsets and valid bits of the Pi 4 sensor have no source yet **[U]**. Check: phase 4 compares `hw.rpitemp.raw` and `hw.rpitemp.temperature` with the firmware's `dev.cpu.0.temperature` on the Pi 4.
 - `rpitemp` reads the coefficients from the board's device tree itself, so the profile values are only a fallback.
 
 Pi 5 block addresses, all **[U]** except the AVS monitor. The FreeBSD tree, the UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) and the ACPI tables describe none of them. Check: the device tree that the Pi 5's firmware leaves on the boot partition (`dtc -I dtb` on the board), which gives each node's `reg` on the `soc` bus at `0x10_0000_0000`.
