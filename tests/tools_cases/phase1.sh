@@ -180,7 +180,7 @@ case_p1_no_samples() {
 	setSeq hw.rpitemp.temperature 50.0C FAIL
 	RPISOC_SAMPLES=1 runTool phase1-temp-vs-fan.sh
 	expectRc 1
-	expectOut 'FAIL max |rpitemp - fan| <= 1.5 C (na)'
+	expectOut 'FAIL max |rpitemp - fan| <= 4.0 C (na)'
 	expectOut 'samples=0'
 }
 
