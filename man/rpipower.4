@@ -152,8 +152,9 @@ driver was written by
 The module has been loaded and measured on a Zero 2 W and a Pi 4.
 On the Pi 4 the firmware's USB is id 3 and its id 6 is I2C2, while the
 device tree names index 6 for the USB nodes.
-Which ids other than 0, 4 and 9 the Pi 4 firmware switches is not
-verified.
+On the Pi 4 the firmware switches
+.Li id9
+and ignores a switch of ids 2 and 4 to 8; ids 0, 1 and 3 were not tried.
 .Pp
 The domain index in the device tree's
 .Li power-domains
@@ -187,8 +188,15 @@ and
 .Li id10
 on and off; what they power is not known.
 On the Pi 4 the firmware ignores a switch of
-.Li i2c0
-in the same way.
+.Li uart1 ,
+.Li i2c0 ,
+.Li i2c1 ,
+.Li i2c2 ,
+.Li spi
+and
+.Li ccp2tx
+in the same way, and switches
+.Li id9 .
 .Pp
 Switching a domain off stops the peripheral behind it.
 Only the SD card is protected; switching off the console UART, the USB host

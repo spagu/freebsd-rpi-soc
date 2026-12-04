@@ -52,6 +52,7 @@ All notable changes to this project will be documented in this file.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
 ### Tested
+- Pi 4, commit with `id9`: after a reboot, `rpipower` 10 domains; `--toggle id9` switched 15 of 15; `uart1`, `i2c1`, `i2c2`, `spi`, `ccp2tx` refused (EIO, state unchanged) 12 of 12 each; `vcprop unknown` exit 3; `make install`, `rpitemp`, `rpifreq` and `rpipower` load and unload by name, `rpiwdog` and `rpirng` refuse with ENXIO. The mailbox answered throughout with `powerd` stopped.
 - Pi 5, `rpifreq` default route: without a tunable it attaches through its own mailbox client (2 of 2), `hw.rpifreq.mailbox=0` refuses attach with ENXIO, `=1` matches the default; `rp1fan` loaded throughout (board below its 50 °C trip point, fan at speed 0).
 - Pi 5, `hw.rpiwdog.ticks_left` read 12 times while armed with `watchdogd -t 8`: steady countdown; constant after disarm.
 - Pi 5, phases 0 to 3 and install:

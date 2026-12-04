@@ -26,7 +26,7 @@ Run on the Pi 5 (phases 0 to 3):
 
 Run on the Zero 2 W: `rpitemp` (phase 4, 20 of 20 cycles, within 1.5 °C of the firmware's reading over 1380 samples) and `rpipower` (phase 5): 9 of 9 domains, 20 of 20 load and unload cycles with states unchanged. The firmware ignores a switch request for 6 of the 6 ids tried among 2 and 4 to 8, so those domains cannot be switched; details in [docs/modules.md](docs/modules.md).
 
-On the Pi 4, `rpitemp` agrees with the firmware's temperature within about 2 °C over 1000 samples (the sensor's own read-to-read spread is up to 2.5 °C) and `rpipower` attaches with 9 of 9 domains, states unchanged over 20 of 20 load and unload cycles; the firmware ignores a switch of `i2c0` there too. Details in [docs/modules.md](docs/modules.md). The table below shows what stock GENERIC does.
+On the Pi 4, `rpitemp` agrees with the firmware's temperature within about 2 °C over 1000 samples (the sensor's own read-to-read spread is up to 2.5 °C) and `rpipower` attaches with 10 domains (ids 0 to 9), states unchanged over 20 of 20 load and unload cycles; the firmware switches `id9` and ignores a switch of `uart1`, `i2c0`, `i2c1`, `i2c2`, `spi` and `ccp2tx`. Details in [docs/modules.md](docs/modules.md). The table below shows what stock GENERIC does.
 
 | Function | Pi 4 | Zero 2 W | Pi 5 |
 | --- | --- | --- | --- |

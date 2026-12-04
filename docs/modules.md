@@ -183,8 +183,10 @@ Measured on the Pi 4 **[M]**:
 
 - The Pi 4 firmware knows ids 9 and 10 (see [vcprop](#vcprop)). Raw `SET_POWER_STATE` with read-back: `id9` switched on with request 3 and off with request 0, 4 of 4 cycles over two boots, the mailbox answering after each, so the Pi 4 profile offers it (`0x3ff`). `id10` switched on, but switching it off stalled the mailbox until the next boot (`timeout waiting for message on chan 8`, every later call `EIO`), 2 of 2 boots, once with `powerd` stopped **[M]**; so `id10` stays out of the Pi 4 profile. Request 2 (off with the wait bit) left both on **[M]**.
 
-[U] Which other ids the Pi 4 firmware switches. Check: `phase5-power.sh --toggle <domain>` with the board's owner present, on a fresh boot with `powerd` stopped; `outcome=refused` means the firmware ignored it.
-- A tag the firmware does not know reaches the module as `EIO`: on the Zero 2 W `vcprop unknown` got `EIO` 3 of 3, and the kernel logged `mbox response error`, so the firmware fails the whole reply code, not only the tag's response bit **[M]**. Either way `bcm2835_mbox_err()` returns `EIO` **[R]**. Not run on the Pi 4 or Pi 5 **[U]**; check: `vcprop unknown`.
+- Through the module on a fresh boot with `powerd` stopped, 10 domains: `--toggle id9` ends `outcome=switched`, 15 of 15, and the read-only run 7 of 7. `--toggle` of `uart1`, `i2c1`, `i2c2`, `spi` and `ccp2tx` each end `outcome=refused`, 12 of 12 (`enable=1` returns `EIO`, the state stays 0), with the mailbox answering after each **[M]**. So the Pi 4 firmware switches only `id9` of the ids tried (2 and 4 to 9).
+
+[U] Whether the Pi 4 firmware switches ids 0, 1 and 3 (SD card, the console UART, USB). Not tried, as switching them off cuts the board off.
+- A tag the firmware does not know reaches the module as `EIO`: on the Zero 2 W `vcprop unknown` got `EIO` 3 of 3, and the kernel logged `mbox response error`, so the firmware fails the whole reply code, not only the tag's response bit **[M]**. Either way `bcm2835_mbox_err()` returns `EIO` **[R]**. The same on the Pi 4, exit 3 with `mbox response error`, the mailbox answering after it **[M]**. Not run on the Pi 5 **[U]**.
 
 ## vcprop
 
