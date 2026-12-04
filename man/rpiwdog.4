@@ -69,6 +69,17 @@ The armed timeout, 0 when the watchdog is off.
 .It Va hw.rpiwdog.armed_count
 (read-only, unsigned integer)
 The number of times the watchdog was armed.
+.It Va hw.rpiwdog.ticks_left
+(read-only, unsigned integer, ticks of 1/65536 second)
+The timer register, read at the moment of the call: the 20-bit count of
+ticks left before the board resets.
+While the watchdog is armed it falls; read twice, the difference is the time
+between the reads.
+It reads 0 when the registers are not mapped.
+Its value while the watchdog is disarmed is whatever the hardware holds and
+says nothing about protection; use
+.Va hw.rpiwdog.timeout_ms
+for that.
 .El
 .Sh SEE ALSO
 .Xr rpifreq 4 ,

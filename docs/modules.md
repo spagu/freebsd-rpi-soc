@@ -114,6 +114,7 @@ Drives the Pi 5 power-management watchdog through watchdog(9), so `watchdogd(8)`
 | --- | --- |
 | `hw.rpiwdog.timeout_ms` | armed timeout, 0 when off |
 | `hw.rpiwdog.armed_count` | number of times it has been armed |
+| `hw.rpiwdog.ticks_left` | the timer register (20 bits, 1/65536 s per tick), read live under the module mutex; 0 when the registers are not mapped. Falls while armed; when disarmed it is whatever the hardware holds and says nothing about protection |
 
 ## rpirng
 

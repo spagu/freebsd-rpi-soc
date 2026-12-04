@@ -7,8 +7,9 @@
 /*
  * The hw.rpiwdog sysctl tree.  Static nodes: the kernel removes them
  * when the module unloads.  They exist before the module's load handler
- * runs, so the handlers take no mutex (it is not initialised yet);
- * the fields are aligned 32-bit words, read with an atomic load.
+ * runs: the counters are aligned 32-bit words read with an atomic load;
+ * the timer is read under the mutex (set up at link time), and reads 0
+ * while the registers are not mapped.
  */
 
 #include <sys/param.h>
@@ -17,6 +18,7 @@
 #include <machine/atomic.h>
 #include <sys/sysctl.h>
 
+#include "rpiwdog_hw.h"
 #include "rpiwdog_var.h"
 
 static int
@@ -25,6 +27,19 @@ rpiwdogSysctlField(SYSCTL_HANDLER_ARGS)
 	uint32_t value;
 
 	value = atomic_load_32((volatile uint32_t *)arg1);
+	return (sysctl_handle_int(oidp, &value, 0, req));
+}
+
+static int
+rpiwdogSysctlTicksLeft(SYSCTL_HANDLER_ARGS)
+{
+	struct rpiwdogSoftc *sc = arg1;
+	uint32_t value = 0;
+
+	mtx_lock(&sc->mtx);
+	if (sc->regs != NULL)
+		value = rpiwdogHwTicksLeft(sc->regs);
+	mtx_unlock(&sc->mtx);
 	return (sysctl_handle_int(oidp, &value, 0, req));
 }
 
@@ -40,3 +55,9 @@ SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, timeout_ms,
 SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, armed_count,
     CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, &rpiwdog.armedCount, 0,
     rpiwdogSysctlField, "IU", "Number of times the watchdog was armed");
+
+/* hw.rpiwdog.ticks_left: the timer register, 1/65536 s per tick. */
+SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, ticks_left,
+    CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, &rpiwdog, 0,
+    rpiwdogSysctlTicksLeft, "IU",
+    "Timer register, 20 bits in 1/65536 s; 0 when the block is not mapped");

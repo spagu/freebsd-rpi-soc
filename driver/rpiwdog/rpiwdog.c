@@ -40,6 +40,13 @@
 
 struct rpiwdogSoftc rpiwdog;
 
+/*
+ * The mutex is set up when the module is linked in, before the sysctl
+ * nodes exist and before the load handler runs, and destroyed after the
+ * unload handler: hw.rpiwdog.ticks_left takes it to read the timer.
+ */
+MTX_SYSINIT(rpiwdogMtx, &rpiwdog.mtx, "rpiwdog", MTX_DEF);
+
 /* watchdog_list handler; semantics in sys/watchdog.h. */
 static void
 rpiwdogHandler(void *arg, u_int cmd, int *error)
@@ -101,7 +108,6 @@ rpiwdogLoad(void)
 		return (ENOMEM);
 	}
 
-	mtx_init(&sc->mtx, "rpiwdog", NULL, MTX_DEF);
 	sc->stopping = false;
 	sc->timeoutMs = 0;
 	sc->armedCount = 0;
@@ -139,9 +145,10 @@ rpiwdogUnload(void)
 	 * ours left to stop.  A timer that was running before load
 	 * belongs to whoever started it and is left alone.
 	 */
+	mtx_lock(&sc->mtx);
 	rpisocUnmap(sc->regs, sc->base);
-	sc->regs = NULL;
-	mtx_destroy(&sc->mtx);
+	sc->regs = NULL;	/* hw.rpiwdog.ticks_left reads 0 from here */
+	mtx_unlock(&sc->mtx);
 	return (0);
 }
 
