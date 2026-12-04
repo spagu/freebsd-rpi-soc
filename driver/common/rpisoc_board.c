@@ -57,6 +57,8 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.size = 0x40000000UL,
 			.busBase = 0xc0000000u,
 		},
+		/* No firmware device attaches here; the client is the route. */
+		.mboxClientOn = true,
 	},
 	{
 		.board = RPISOC_BOARD_PI4,
@@ -132,4 +134,15 @@ rpisocDmaBusAddr(const struct rpisocDmaWindow *w, uint64_t phys,
 		return (false);
 	*bus = (uint32_t)addr;
 	return (true);
+}
+
+bool
+rpisocMboxClientOn(const struct rpisocProfile *p, int tunable)
+{
+
+	if (p->mboxBase == 0 || p->mboxDma.size == 0)
+		return (false);
+	if (tunable < 0)
+		return (p->mboxClientOn);
+	return (tunable != 0);
 }

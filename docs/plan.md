@@ -62,6 +62,6 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, with shared
 
 - A repository of its own, apart from the RP1 drivers: different chip, and the Pi 4 and Zero 2 W have no RP1.
 - `rpiwdog` and `rpirng` carry their own register code. The tree's `bcmwd` and `bcmrng` know the blocks, but they attach only from a device tree and keep their code static, so reusing them needs a tree change; that change is a later patch, after which these modules can become attachments.
-- `rpifreq` uses the tree's firmware driver when one is attached; its own mailbox client is off unless `hw.rpifreq.mailbox=1`, because on the ACPI-booted Pi 5 no firmware device attaches. Phase 0 confirmed the mailbox address and the bus mapping (`0xc0000000` plus the physical address).
+- `rpifreq` uses the tree's firmware driver when one is attached; on the ACPI-booted Pi 5 no firmware device attaches, so its own mailbox client is on by default in the Pi 5 profile only; `hw.rpifreq.mailbox=0` turns it off. Phase 0 confirmed the mailbox address and the bus mapping (`0xc0000000` plus the physical address).
 - Register facts in the code come from the FreeBSD tree (`bcm2835_wdog.c`, `bcm2835_rng.c`, `bcm2835_mbox.c`, `bcm2835_firmware.h`). Pi 5 block addresses were read from the firmware's device tree in phase 0 and match.
 - Power domains: the module is written now, on the owner's decision, although nothing in FreeBSD consumes power domains yet. It offers them through sysctl, with switching off by default.

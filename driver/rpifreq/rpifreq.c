@@ -123,6 +123,7 @@ rpifreqAttach(device_t dev)
 {
 	struct rpifreqSoftc *sc = device_get_softc(dev);
 	const struct rpisocProfile *profile;
+	bool mboxOn;
 	int error;
 
 	sc->dev = dev;
@@ -130,7 +131,10 @@ rpifreqAttach(device_t dev)
 	if (profile == NULL || profile->mboxBase == 0)
 		return (ENXIO);
 
-	error = rpifreqFwOpen(&sc->fw, dev, profile->mboxBase,
+	/* Show the client's resolved state in hw.rpifreq.mailbox. */
+	mboxOn = rpisocMboxClientOn(profile, rpifreqMailboxAllowed);
+	rpifreqMailboxAllowed = mboxOn ? 1 : 0;
+	error = rpifreqFwOpen(&sc->fw, dev, mboxOn, profile->mboxBase,
 	    &profile->mboxDma);
 	if (error != 0)
 		return (error);
