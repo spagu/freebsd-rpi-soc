@@ -37,7 +37,7 @@
 #endif
 
 /* Entries in the table (rpipower_dom.c checks it). */
-#define	RPIPOWER_DOM_MAX	9
+#define	RPIPOWER_DOM_MAX	11
 
 struct rpipowerDom {
 	uint32_t	id;		/* firmware device id */

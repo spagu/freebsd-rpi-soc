@@ -6,7 +6,8 @@
 # $STUB_STATE:  val/OID  value printed by `sysctl -n OID`
 #               seq/OID  lines printed in turn, cyclic; a line FAIL = error
 #               fail/OID read error     noset/OID  set ignored
-#               setfail/OID  set refused   loaded/MOD  loaded module
+#               setfail/OID  set refused, its text on stderr
+#               loaded/MOD  loaded module
 #               kfail/load.MOD (empty or N), kfail/unload.MOD  kldload/kldunload fail
 #               calls    log of every stub call
 
@@ -48,7 +49,7 @@ fi
 case "$1" in
 *=*)
 	oid=${1%%=*}
-	[ ! -f "$S/setfail/$oid" ] || exit 1
+	[ ! -f "$S/setfail/$oid" ] || { cat "$S/setfail/$oid" >&2; exit 1; }
 	if [ ! -f "$S/noset/$oid" ]; then
 		echo "${1#*=}" >"$S/val/$oid"
 		# a domain's enable also moves its state

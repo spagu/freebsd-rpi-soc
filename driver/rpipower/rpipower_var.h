@@ -33,6 +33,7 @@ struct rpipowerDomSc {
 struct rpipowerSoftc {
 	device_t		dev;
 	device_t		fwDev;		/* the tree's firmware device */
+	const char		*board;		/* profile name, for sysctl */
 	struct sx		lock;		/* firmware calls, memos */
 	bool			lockInit;
 	bool			detaching;	/* set under lock; handlers stop */

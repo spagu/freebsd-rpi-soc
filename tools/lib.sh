@@ -11,8 +11,9 @@
 #
 # Every script counts checks (pass of total) and ends with one line
 #   RESULT <name> pass=<k> total=<n> [key=value ...]
-# and exits 0 only when k == n and n > 0.  Everything a script loads or
-# changes is undone by toolFinish, and by the EXIT trap when the script
+# and exits 0 only when k == n and n > 0; a script may set rpisocPassExit
+# to another code for an outcome where every check passed but the thing
+# sought did not happen.  Everything a script loads or changes is undone by toolFinish, and by the EXIT trap when the script
 # stops early (error, INT, TERM): hooks registered with onCleanup run first,
 # then the modules this script loaded are unloaded, newest first.
 
@@ -32,6 +33,7 @@ rpisocCleanFail=0
 rpisocFinished=0
 rpisocSampleErrors=0
 rpisocCycleFail=0
+rpisocPassExit=0
 
 logInfo() { printf '%s\n' "INFO $*"; }
 logWarn() { printf '%s\n' "WARN $*" >&2; }
@@ -173,7 +175,7 @@ toolFinish() {
 	rpisocFinished=1
 	printResult
 	if [ "$rpisocPass" -eq "$rpisocTotal" ]; then
-		exit 0
+		exit "$rpisocPassExit"
 	fi
 	exit 1
 }

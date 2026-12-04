@@ -4,14 +4,21 @@
 p5Name=phase5-power
 p5Dom=dev.rpipower.0.domain
 
+p5Eio='sysctl: dev.rpipower.0.domain.uart0.enable=1: Input/output error'
+
+# p5AddDom NAME STATE: one domain with its four oids.
+p5AddDom() {
+	setOid $p5Dom.$1.id 1
+	setOid $p5Dom.$1.state "$2"
+	setOid $p5Dom.$1.settle_us 0
+	setOid $p5Dom.$1.enable "$2"
+}
+
 p5Base() {
-	for d in sdcard uart0 usb; do
-		setOid $p5Dom.$d.id 1
-		setOid $p5Dom.$d.state 1
-		setOid $p5Dom.$d.settle_us 0
-		setOid $p5Dom.$d.enable 1
-	done
-	setOid $p5Dom.usb.state 0
+	p5AddDom sdcard 1
+	p5AddDom uart0 1
+	p5AddDom usb 0
+	setOid dev.rpipower.0.board "Raspberry Pi Zero 2 W"
 	setOid hw.rpipower.allow_control 0
 	export RPISOC_CYCLES=3 RPISOC_CYCLE_DELAY=0
 }
@@ -41,8 +48,9 @@ case_p5_usage() {
 	runTool phase5-power.sh --bogus
 	expectRc 2
 	expectOut 'usage: phase5-power.sh'
-	runTool phase5-power.sh --toggle
+	runTool phase5-power.sh -t
 	expectRc 2
+	expectOut 'usage: phase5-power.sh \[--toggle \[DOMAIN\]\]'
 }
 
 case_p5_usage_cycles() {
@@ -132,7 +140,7 @@ case_p5_toggle_pass_no_prior_kenv() {
 	runTool phase5-power.sh --toggle uart0
 	expectRc 0
 	expectResult $p5Name "pass=15 total=15"
-	expectOut 'domain=uart0 original=1'
+	expectOut 'domain=uart0 original=1 outcome=switched'
 	expectCall 'kenv hw.rpipower.allow_control=1'
 	expectCall 'kenv -u hw.rpipower.allow_control'
 	expect "kenv value gone" test ! -f "$STUB_STATE/kenv/hw.rpipower.allow_control"
@@ -190,17 +198,103 @@ case_p5_toggle_write_refused_and_readback() {
 	markFail setfail $p5Dom.uart0.enable
 	runTool phase5-power.sh --toggle uart0
 	expectRc 1
-	expectOut 'FAIL uart0 switched off'
-	expectOut 'FAIL state reads 0 after off'
-	expectOut 'FAIL uart0 switched on'
+	expectOut 'FAIL uart0 switched to 0'
+	expectOut 'FAIL state reads 0 after the switch'
+	expectOut 'outcome=failed'
+	expectNoOut 'switched back'
+	expectClean
+}
+
+case_p5_toggle_refused_by_firmware() {
+	p5Toggle
+	printf '%s\n' "$p5Eio" >"$STUB_STATE/setfail/$p5Dom.uart0.enable"
+	runTool phase5-power.sh --toggle uart0
+	expectRc 3
+	expectResult $p5Name "pass=12 total=12"
+	expectOut 'PASS firmware refused uart0=0 (EIO), state stays 1'
+	expectOut 'outcome=refused'
+	expectNoOut '^FAIL'
+	expect "no back-switch" sh -c \
+	    "[ \$(grep -c 'uart0.enable=' '$STUB_STATE/calls') -eq 1 ]"
+	expectClean
+}
+
+case_p5_toggle_eio_but_state_moved() {
+	p5Toggle
+	printf '%s\n' "$p5Eio" >"$STUB_STATE/setfail/$p5Dom.uart0.enable"
+	rm -f "$STUB_STATE/val/$p5Dom.uart0.state"
+	# baseline, fields, original, then the read after the refused write
+	setSeq $p5Dom.uart0.state 1 1 1 0
+	runTool phase5-power.sh --toggle uart0
+	expectRc 1
+	expectOut 'FAIL uart0 switched to 0'
+	expectOut 'outcome=failed'
+}
+
+case_p5_toggle_switch_not_taken() {
+	p5Toggle
+	markFail noset $p5Dom.uart0.enable
+	runTool phase5-power.sh --toggle uart0
+	expectRc 1
+	expectOut 'PASS uart0 switched to 0'
+	expectOut 'FAIL state reads 0 after the switch'
+	expectOut 'PASS state reads 1 after switching back'
+	expectOut 'outcome=switched'
+}
+
+case_p5_toggle_off_domain_on_and_back() {
+	p5Toggle
+	p5AddDom id9 0
+	echo 0 >"$STUB_STATE/power.orig/id9"
+	runTool phase5-power.sh --toggle id9
+	expectRc 0
+	expectResult $p5Name "pass=15 total=15"
+	expectOut 'PASS id9 switched to 1'
+	expectOut 'PASS id9 switched back to 0'
+	expectOut 'domain=id9 original=0 outcome=switched'
+}
+
+case_p5_toggle_default_zero2w() {
+	p5Toggle
+	p5AddDom id9 0
+	echo 0 >"$STUB_STATE/power.orig/id9"
+	runTool phase5-power.sh --toggle
+	expectRc 0
+	expectResult $p5Name "pass=16 total=16"
+	expectOut 'profile: Raspberry Pi Zero 2 W'
+	expectOut 'PASS toggle domain for this board (id9)'
+	expectOut 'domain=id9 original=0 outcome=switched'
+}
+
+case_p5_toggle_default_pi4_refused() {
+	p5Toggle
+	setOid dev.rpipower.0.board "Raspberry Pi 4 Model B"
+	p5AddDom i2c0 0
+	printf '%s\n' "$p5Eio" >"$STUB_STATE/setfail/$p5Dom.i2c0.enable"
+	runTool phase5-power.sh --toggle
+	expectRc 3
+	expectResult $p5Name "pass=13 total=13"
+	expectOut 'PASS toggle domain for this board (i2c0)'
+	expectOut 'domain=i2c0 original=0 outcome=refused'
+}
+
+case_p5_toggle_default_unknown_board() {
+	p5Toggle
+	dropOid dev.rpipower.0.board
+	runTool phase5-power.sh --toggle
+	expectRc 1
+	expectOut 'FAIL toggle domain for this board (none)'
+	expect "nothing written" sh -c "! grep -q 'enable=' '$STUB_STATE/calls'"
 	expectClean
 }
 
 case_p5_toggle_not_restored() {
 	p5Toggle
 	setFlag power.norestore
-	setOid $p5Dom.uart0.state 0
-	echo 0 >"$STUB_STATE/power.orig/uart0"
+	rm -f "$STUB_STATE/val/$p5Dom.uart0.state"
+	# baseline, fields, original, after the switch, after the back-switch,
+	# after the reload: the reload finds the domain still on
+	setSeq $p5Dom.uart0.state 0 0 0 1 0 1
 	runTool phase5-power.sh --toggle uart0
 	expectRc 1
 	expectOut 'FAIL state of uart0 equals the one before (0)'

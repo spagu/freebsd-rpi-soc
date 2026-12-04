@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 3, 2026
+.Dd December 4, 2026
 .Dt RPIPOWER 4
 .Os
 .Sh NAME
@@ -59,7 +59,16 @@ id 6
 id 7
 .It ccp2tx
 id 8
+.It id9
+id 9, Zero 2 W only.
+.It id10
+id 10, Zero 2 W only.
 .El
+.Pp
+The vendor's property interface lists ids 9 and 10 without naming the
+device behind them, so they are named by number.
+On the Zero 2 W the firmware reports both and switches them; on the Pi 4
+they are not offered.
 .Pp
 Switching is off unless
 .Va hw.rpipower.allow_control
@@ -90,6 +99,10 @@ sysctls write.
 .It Va hw.rpipower.allow_control
 (read-only, integer)
 The tunable above.
+.It Va dev.rpipower.0.board
+(read-only, string)
+The board profile in use, for example
+.Dq Raspberry Pi Zero 2 W .
 .It Va dev.rpipower.0.domain. Ns Ar name Ns Va .id
 (read-only, unsigned integer)
 The firmware device id.
@@ -138,8 +151,8 @@ driver was written by
 The module has been loaded and measured on a Zero 2 W and a Pi 4.
 On the Pi 4 the firmware's USB is id 3 and its id 6 is I2C2, while the
 device tree names index 6 for the USB nodes.
-Which other ids the Pi 4 firmware switches, and ids above 8 there, are not
-verified.
+Which other ids the Pi 4 firmware switches, and whether it has ids 9 and
+10, are not verified.
 .Pp
 The domain index in the device tree's
 .Li power-domains
@@ -167,6 +180,11 @@ and
 .Li ccp2tx :
 the state stays off and the write fails with
 .Er EIO .
+It switches
+.Li id9
+and
+.Li id10
+on and off; what they power is not known.
 On the Pi 4 the firmware ignores a switch of
 .Li i2c0
 in the same way.

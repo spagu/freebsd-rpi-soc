@@ -35,7 +35,7 @@ Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbe
 - Pi 4 sensor, measured **[M]**: `rpitemp` attaches on `simple_mfd` after `kldload` and reads the AVS monitor register `0x200` through its syscon; coefficients −487, 410040 come from the device tree. Raw 0x106e2 to 0x106e9, codes 723 to 747, bits 16 and 10 set in all 2123 samples. Against the firmware's `dev.cpu.0.temperature`: −1.9 to +2.0 °C, mean +0.03 to +0.07 °C over 1000 samples, 20 of 20 load and unload cycles; under load correlation 0.983 over 1123 samples at 46 to 58 °C. Two back-to-back firmware reads differ by up to 2.5 °C and two `rpitemp` reads by up to 2.4 °C, so the spread is the sensor's own. The profile accepts either bit; the same-board read-to-read spread on the Pi 5 is 3.85 °C over 7 codes.
 - [U] Which of bits 16 and 10 is the valid flag on the Pi 4. Check: a sample with only one of them set, for example right after the firmware starts the sensor.
 - `rpitemp` reads the coefficients from the board's device tree itself, so the profile values are only a fallback.
-- Each profile also carries `powerIdMask`, the firmware device ids `rpipower` asks about: `0x1ff` (ids 0 to 8) on the Pi 4 and Zero 2 W, 0 on the Pi 5, where `rpipower` does not attach.
+- Each profile also carries `powerIdMask`, the firmware device ids `rpipower` asks about: `0x7ff` (ids 0 to 10) on the Zero 2 W, `0x1ff` (ids 0 to 8) on the Pi 4, 0 on the Pi 5, where `rpipower` does not attach.
 
 Pi 5 block addresses **[M]**, read with `dtc -I dtb` from the device tree the Pi 5's firmware leaves on the boot partition. The `soc` bus maps `0x7c000000` to `0x10_7c000000`, and each node's `reg` plus that offset gives the profile's address. The FreeBSD tree, the UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) and the ACPI tables describe none of them.
 
@@ -149,7 +149,7 @@ Registers the Pi 5's RNG200 as a pure random(4) source (`RANDOM_PURE_BROADCOM`).
 Power domains of the Pi 4 and Zero 2 W, the device tree node `raspberrypi,bcm2835-power`. The 15.1 tree has no power domain framework (no provider or consumer interface under `sys/dev`, `sys/arm`, `sys/arm64`) and no driver names that node **[R]**, so the module stands alone and offers the domains through sysctl.
 
 - Added on `simplebus` when the profile's `powerIdMask` is not 0 and the device tree has the node; it needs an attached `bcm2835_firmware` and talks to it through `bcm2835_firmware_property()`, as `rpifreq` does. No mailbox client of its own.
-- Firmware property tags `GET_POWER_STATE` (`0x00020001`), `SET_POWER_STATE` (`0x00028001`) and `GET_TIMING` (`0x00020002`), by device id: 0 SD card, 1 UART0, 2 UART1, 3 USB HCD, 4 I2C0, 5 I2C1, 6 I2C2, 7 SPI, 8 CCP2TX **[R]** (vendor page "Mailbox property interface" of the Raspberry Pi firmware). State bit 0 is on; in a reply bit 1 means the device does not exist, in a request it asks the firmware to wait for stable power. Ids the firmware reports as absent are left out at attach.
+- Firmware property tags `GET_POWER_STATE` (`0x00020001`), `SET_POWER_STATE` (`0x00028001`) and `GET_TIMING` (`0x00020002`), by device id: 0 SD card, 1 UART0, 2 UART1, 3 USB HCD, 4 I2C0, 5 I2C1, 6 I2C2, 7 SPI, 8 CCP2TX **[R]** (vendor page "Mailbox property interface" of the Raspberry Pi firmware). The page lists ids 9 and 10 without a device name **[R]**; the module calls them `id9` and `id10` and offers them only where the profile's `powerIdMask` has them (the Zero 2 W). State bit 0 is on; in a reply bit 1 means the device does not exist, in a request it asks the firmware to wait for stable power. Ids the firmware reports as absent are left out at attach.
 - Every set is followed by a get; a state that did not change gives `EIO`. The get carries a sentinel with reserved bits set, so a tag the firmware ignored gives `EPROTO`.
 - Switching is off unless the loader tunable `hw.rpipower.allow_control=1` is set (`EPERM` otherwise). The SD card domain holds the root file system and is never switched off (`EBUSY`).
 - Attach records each domain's state. Unload puts back every domain the module switched and leaves the others alone; if one cannot be put back, unload fails and the module stays loaded.
@@ -157,18 +157,19 @@ Power domains of the Pi 4 and Zero 2 W, the device tree node `raspberrypi,bcm283
 | Sysctl / tunable | Meaning |
 | --- | --- |
 | `hw.rpipower.allow_control` | loader tunable, 1 allows `enable` writes; default 0 |
+| `dev.rpipower.0.board` | the board profile's name; `phase5-power.sh --toggle` picks its domain by it |
 | `dev.rpipower.0.domain.<name>.id` | firmware device id |
 | `dev.rpipower.0.domain.<name>.state` | 1 on, 0 off, as the firmware reports it |
 | `dev.rpipower.0.domain.<name>.enable` | write 1 or 0 to switch the domain |
 | `dev.rpipower.0.domain.<name>.settle_us` | the firmware's `GET_TIMING` for the id |
 
-Domain names: `sdcard`, `uart0`, `uart1`, `usb`, `i2c0`, `i2c1`, `i2c2`, `spi`, `ccp2tx`.
+Domain names: `sdcard`, `uart0`, `uart1`, `usb`, `i2c0`, `i2c1`, `i2c2`, `spi`, `ccp2tx`, and on the Zero 2 W `id9` and `id10`.
 
 Measured on the Zero 2 W **[M]**:
 
 - The module builds, loads and attaches with 9 of 9 domains; 20 of 20 unload and load cycles leave every state unchanged.
 - The firmware reports `sdcard` and `usb` on and the other seven off. `settle_us` is 4000 for `uart0` and 1 for the rest.
-- The firmware also answers ids 9 and 10, which the vendor page does not name, and reports 11 and 12 absent. The module offers only ids 0 to 8.
+- The firmware also answers ids 9 and 10, which the vendor page does not name, and reports 11 and 12 absent. Both read off at boot, and a raw `SET_POWER_STATE` with the wait bit turned each on and back off, read back each time, with the network up after. The module offers them as `id9` and `id10` on this board. What they power is not known **[U]**; check: a block that stops answering, or a current change, while one is off.
 - The device tree's power-domain index is not the firmware device id: the `usb` node has index 6, `dsi` 17 and 18, `v3d` 10, while the firmware's USB is id 3. The tree's `dt-bindings/power/raspberrypi-power.h` numbers a different firmware interface **[R]**. The module takes no index from the device tree, only the presence of the node.
 - The reported state is the firmware's own record, not whether the block is in use: `i2c1` reads off while BSC1 (`iichb0`) works, and `uart0` and `uart1` read off.
 - On this board the firmware ignores `SET_POWER_STATE` for ids 2 and 4 to 8, 6 of 6 tried: the state stays off and `enable=1` returns `EIO`. Ids 9 and 10 switch. Ids 0, 1 and 3 were not tried. `phase5-power.sh --toggle i2c0` ends 13 of 15: the on-switch and its read-back fail, and every restore step passes.
@@ -179,7 +180,8 @@ Measured on the Pi 4 **[M]**:
 - The firmware ignores `SET_POWER_STATE` for `i2c0` (`EIO`, state stays 0), as on the Zero 2 W. `phase5-power.sh --toggle` ran 13 of 15, read-only 7 of 7.
 - The device tree's index is not the firmware id here either: `usb@7e980000` and `xhci@7e9c0000` name index 6, `vec` 7, `csi` 12 and 13, `dsi` 17 and 18, while the firmware's USB is id 3 and its id 6 is I2C2 (`ofwdump`).
 
-[U] Which other ids the Pi 4 firmware switches, and ids above 8 there. Check: `phase5-power.sh --toggle <domain>` with the board's owner present.
+[U] Which other ids the Pi 4 firmware switches. Check: `phase5-power.sh --toggle <domain>` with the board's owner present; `outcome=refused` means the firmware ignored it.
+[U] Whether the Pi 4 firmware has ids 9 and 10 and switches them; its profile leaves them out until then. Check: `GET_POWER_STATE` for ids 9 to 12 through `/dev/vcio` (bit 1 of the reply set means absent), then the same on and off with read-back as on the Zero 2 W, owner present; if both switch, add them to the Pi 4 `powerIdMask`.
 [U] That the firmware leaves the value buffer of an unknown tag untouched, which the `EPROTO` check relies on. The vendor page says only that unknown tags are ignored.
 
 ## Why rpiwdog and rpirng carry their own register code
@@ -212,7 +214,7 @@ POSIX `sh` and `awk` in `tools/`, run as root on the board. Each prints a last l
 | `phase3-rng.sh` | Pi 5 | `rpirng` among the random(4) sources, its counters growing while `/dev/random` is read |
 | `phase3-wdog.sh [--hang]` | Pi 5 | `rpiwdog` armed by `watchdogd -t 8` and disarmed when it stops; `--hang` resets the board and runs only with `RPISOC_OWNER_PRESENT=1` |
 | `phase4-temp-vs-fw.sh` | Pi 4, Zero 2 W | `hw.rpitemp` against the firmware's `dev.cpu.0.temperature`, 1000 samples, 20 cycles; on the Pi 4 which valid bit is set |
-| `phase5-power.sh [--toggle DOMAIN]` | Pi 4, Zero 2 W | `rpipower` domains readable and unchanged over 20 load and unload cycles; `--toggle` switches one domain off and on (never `sdcard`) with `RPISOC_OWNER_PRESENT=1` |
+| `phase5-power.sh [--toggle [DOMAIN]]` | Pi 4, Zero 2 W | `rpipower` domains readable and unchanged over 20 load and unload cycles; `--toggle` switches one domain to the opposite state and back (never `sdcard`) with `RPISOC_OWNER_PRESENT=1`. Without DOMAIN it follows `dev.rpipower.0.board`: `id9` on the Zero 2 W, `i2c0` on the Pi 4. `RESULT` ends `outcome=switched`, `refused` (the firmware ignored the switch: `EIO` and the state unchanged; exit 3, no FAILs) or `failed` |
 
 Each script has host tests with stub commands. On boards: phases 0 to 3 ran on the Pi 5, phase 4 and phase 5 on the Zero 2 W and the Pi 4 **[M]**. Phase 4 and phase 5 also ran on the Pi 4 **[M]**. `phase4-temp-vs-fw.sh` takes its default tolerance from `hw.rpitemp.board`: 3.0 °C on the Pi 4, 1.5 °C elsewhere; `RPISOC_TOLERANCE` overrides it and `RESULT` prints `tolerance=`.
 
