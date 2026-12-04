@@ -85,21 +85,33 @@ Registers a cpufreq(4) driver on `cpu0` of the Pi 5, so `dev.cpu.0.freq`, `dev.c
 - Added only when the profile has a mailbox address, and only when no other cpufreq driver (`bcm2835_cpufreq`, `cpufreq_dt`, `acpi_perf`) is already a child of `cpu0`.
 - Route to the firmware, chosen at attach and logged:
   1. `firmware`: the tree's `bcm2835_firmware_property()`, if a `bcm2835_firmware` device is attached. On the Pi 5 booted through ACPI none is attached and no mailbox device exists **[M]**, so the route there is `mailbox`.
-  2. `mailbox`: its own polling client on the VideoCore mailbox (registers and property channel 8 as in the tree's `bcm2835_mbox.c` **[R]**). It runs only with the loader tunable `hw.rpifreq.mailbox=1`, set with `kenv` before `kldload`. The buffer is allocated in the profile's `mboxDma` window (below 1 GiB) and the client passes the bus address `0xc0000000` plus the physical address **[M]**, from the `soc` `dma-ranges`; the tree's `bcm2835_vcbus.c` uses the same mapping for BCM2711 **[R]**. An earlier version passed the physical address and the exchange failed. Exchanges now succeed **[M]**.
+  2. `mailbox`: its own polling client on the VideoCore mailbox (registers and property channel 8 as in the tree's `bcm2835_mbox.c` **[R]**). It runs when no firmware device is attached and the board profile's `mboxClientOn` allows it, which only the Pi 5 profile does; the loader tunable `hw.rpifreq.mailbox` overrides the profile (0 off, 1 on), set with `kenv` before `kldload` or in `loader.conf`. A profile without a mailbox address or DMA window (Pi 4, Zero 2 W) never uses it, whatever the tunable (`rpisocMboxClientOn`, host-tested in `tests/test_board.c`). The buffer is allocated in the profile's `mboxDma` window (below 1 GiB) and the client passes the bus address `0xc0000000` plus the physical address **[M]**, from the `soc` `dma-ranges`; the tree's `bcm2835_vcbus.c` uses the same mapping for BCM2711 **[R]**. An earlier version passed the physical address and the exchange failed. Exchanges now succeed **[M]**.
 - A rate is set with the two-word `SET_CLOCK_RATE` body (clock id, rate in Hz) that the tree's `bcm2835_firmware.h` defines and `bcm2835_cpufreq` sends **[R]**, on both routes.
 - Levels run from the firmware's maximum ARM clock rate down to its minimum, in steps of `hw.rpifreq.step_mhz`, and the minimum is always included. Detach restores the rate found at attach.
 
 | Sysctl / tunable | Meaning |
 | --- | --- |
 | `hw.rpifreq.step_mhz` | loader tunable, step between levels, default 100 |
-| `hw.rpifreq.mailbox` | loader tunable, 1 allows the own mailbox client; default 0 |
+| `hw.rpifreq.mailbox` | loader tunable for the own mailbox client: -1 (default) board profile decides, on for the Pi 5; 0 off; 1 on. After attach it reads 1 or 0, the state in use |
 | `hw.rpifreq.route` | `firmware` or `mailbox`, empty when not attached |
 
 Measured on the Pi 5 **[M]**:
 
-- With `force_turbo=1` in `config.txt` the firmware reports minimum and maximum both 2400 MHz: 1 level. Without it: 1500 to 2400 MHz, 10 levels; every set read back equal, 10 of 10; `powerd` moved the clock from 1500 to 2400 MHz under load.
+- With no tunable set, the module attaches with route `mailbox` and `hw.rpifreq.mailbox` reads 1, 2 of 2 loads; with `hw.rpifreq.mailbox=0` attach returns `ENXIO` and says the client is off, 1 of 1; with `hw.rpifreq.mailbox=1` it attaches as by default, 1 of 1. Every load unloaded cleanly, and `rp1fan` kept reading the temperature with no invalid reading throughout.
+- `force_turbo` in `config.txt` decides the level count; see below.
 - The read-back is the firmware's reported value. That the real clock follows is backed only by a coarse benchmark: 8.0 M at 2400 MHz against 5.0 M at 1500 MHz, a ratio of about 1.6. [U] Check: a calibrated benchmark per level, or the clock read by another means.
 - `rpifreq` and `rpitemp` load side by side.
+
+### force_turbo on the Pi 5
+
+| `config.txt` | Firmware min / max | Levels (step 100) | Clock found at attach | `powerd` |
+| --- | --- | --- | --- | --- |
+| `force_turbo=1` | 2400 / 2400 MHz **[M]** | 1: 2400 MHz **[M]** | 2400 MHz **[M]** | nothing to choose |
+| no `force_turbo` | 1500 / 2400 MHz **[M]** | 10: 1500 to 2400 MHz **[M]** | 1500 MHz, system idle **[M]** | 1500 to 2400 MHz under load **[M]** |
+
+- The vendor's `config.txt` documentation (overclocking section) gives the Pi 5 defaults `arm_freq` 2400 and `arm_freq_min` 1500, and says `force_turbo=1` "forces maximum frequencies even when the Arm cores are not busy" **[R]**. The measured min and max match those defaults.
+- Without the module nothing in FreeBSD asks for a rate: there is no `dev.cpu.0.freq` and `powerd` has no driver **[M]**. The clock found at attach is the firmware's own choice: 2400 MHz with `force_turbo=1`, 1500 MHz idle without it **[M]**. [U] Whether the firmware raises the clock under load on its own without `force_turbo`. Check: remove `force_turbo`, run a CPU load without the module, load `rpifreq` during the load and read `dev.cpu.0.freq` before `powerd` or any set (attach reads the current rate without changing it).
+- With `force_turbo=1`, setting the one level reads back 2400 MHz **[M]**.
 
 ## rpiwdog
 

@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 3, 2026
+.Dd December 4, 2026
 .Dt RPIFREQ 4
 .Os
 .Sh NAME
@@ -51,10 +51,13 @@ interface, when a
 device is attached.
 .It mailbox
 The driver's own polling client on the VideoCore mailbox, property channel
-8.
-It is used only when
+8, when no firmware device is attached.
+The board profile decides whether it may be used: on the Raspberry Pi 5 it
+is on by default.
 .Va hw.rpifreq.mailbox
-is set to 1.
+set to 0 turns it off, set to 1 turns it on.
+A board without a mailbox address or DMA window in its profile never uses
+it.
 .El
 .Pp
 The levels run from the maximum ARM clock rate reported by the firmware
@@ -64,6 +67,43 @@ and the minimum is always included.
 If the step produces no usable levels, the default of 100 MHz is used and
 the driver says so on the console.
 Detaching restores the rate found at attach.
+.Sh IMPLEMENTATION NOTES
+The firmware's
+.Pa config.txt
+setting
+.Cm force_turbo
+decides how many levels the driver offers on the Raspberry Pi 5.
+.Bl -tag -width "without force_turbo"
+.It Cm force_turbo=1
+The firmware reports 2400 MHz as both minimum and maximum, so
+.Va dev.cpu.0.freq_levels
+holds a single level, 2400 MHz, and
+.Xr powerd 8
+has nothing to choose from.
+The ARM clock stands at 2400 MHz before the driver changes anything.
+.It without force_turbo
+The firmware reports 1500 MHz minimum and 2400 MHz maximum, which gives 10
+levels at the default step of 100 MHz.
+Each level set reads back the same from the firmware, and
+.Xr powerd 8
+raises the clock from 1500 to 2400 MHz under load.
+With the system idle and no driver loaded the ARM clock stands at
+1500 MHz.
+Whether the firmware raises the clock under load on its own, with no
+operating system request, has not been measured.
+.El
+.Pp
+The vendor's
+.Pa config.txt
+documentation gives 2400 MHz as the default
+.Cm arm_freq
+and 1500 MHz as the default
+.Cm arm_freq_min
+of the Raspberry Pi 5, and describes
+.Cm force_turbo=1
+as forcing the maximum frequencies even when the ARM cores are not busy.
+The read-back is the value the firmware reports; that the real clock
+follows rests on a coarse benchmark only.
 .Sh HARDWARE
 The
 .Nm
@@ -77,9 +117,10 @@ Set them in
 (unsigned integer, default 100)
 Spacing of the frequency levels in MHz.
 .It Va hw.rpifreq.mailbox
-(integer, default 0)
-Set to 1 to allow the driver's own mailbox client when no firmware device
-is attached.
+(integer, default \-1)
+The driver's own mailbox client when no firmware device is attached:
+\-1 leaves it to the board profile (on for the Raspberry Pi 5), 0 turns it
+off, 1 turns it on.
 .El
 .Sh SYSCTL VARIABLES
 .Bl -tag -width "hw.rpifreq.step_mhz"
@@ -88,7 +129,8 @@ is attached.
 The level spacing, as set by the tunable.
 .It Va hw.rpifreq.mailbox
 (read-only, integer)
-Whether the own mailbox client is allowed.
+The tunable until the driver attaches; from then on 1 when the own
+mailbox client is allowed and 0 when it is not.
 .It Va hw.rpifreq.route
 (read-only, string)
 .Dq firmware
@@ -123,19 +165,13 @@ driver was written by
 .Sh CAVEATS
 On the Raspberry Pi 5 booted through ACPI no
 .Dq bcm2835_firmware
-device is attached, so the driver needs the own mailbox client and
-.Va hw.rpifreq.mailbox
-set to 1.
+device is attached, so the driver uses its own mailbox client, which the
+board profile turns on.
 The mailbox address and the window through which the firmware sees the
 message buffer (the first GiB of memory at bus address 0xc0000000) are
-those of the device tree the firmware leaves on the boot partition; the
-client has exchanged messages with the firmware on a Pi 5.
+those of the device tree the firmware leaves on the boot partition, and
+the client exchanges messages with the firmware on a Pi 5.
 A wrong window could let the firmware write into memory that belongs to
-the kernel, which is why the own client stays off by default.
-.Pp
-With
-.Cm force_turbo=1
-in the firmware's
-.Pa config.txt
-the firmware reports the same minimum and maximum ARM clock, and the
-driver offers a single level.
+the kernel; set
+.Va hw.rpifreq.mailbox
+to 0 to keep the client off.
