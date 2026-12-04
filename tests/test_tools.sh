@@ -154,7 +154,7 @@
 #   kldxref absent: skipped quietly            mk_uninstall_without_kldxref
 #
 # tools/phase5-power.sh
-#   usage (flag, --toggle without domain), env  p5_usage, p5_usage_cycles
+#   usage (bad flags), env                     p5_usage, p5_usage_cycles
 #   not root                                   p5_notroot
 #   rpipower load fails, no domains            p5_load_fails, p5_no_domains
 #   id/state/settle_us unreadable              p5_field_unreadable
@@ -170,9 +170,17 @@
 #                                              p5_toggle_kenv_fails
 #   unknown domain, allow_control not 1        p5_toggle_unknown_domain,
 #                                              p5_toggle_control_not_on
-#   state unreadable, write refused (off,
-#     on, readback)                            p5_toggle_state_unreadable,
-#                                              p5_toggle_write_refused_and_readback
+#   state unreadable                           p5_toggle_state_unreadable
+#   first switch: failed, EIO with state kept
+#     (refused, exit 3), EIO with state moved,
+#     taken but readback wrong, off -> on -> off p5_toggle_write_refused_and_readback,
+#                                              p5_toggle_refused_by_firmware,
+#                                              p5_toggle_eio_but_state_moved,
+#                                              p5_toggle_switch_not_taken,
+#                                              p5_toggle_off_domain_on_and_back
+#   no DOMAIN: Zero 2 W, Pi 4, unknown board   p5_toggle_default_zero2w,
+#                                              p5_toggle_default_pi4_refused,
+#                                              p5_toggle_default_unknown_board
 #   state not put back, unload / reload fail   p5_toggle_not_restored,
 #                                              p5_toggle_unload_and_reload_fail
 

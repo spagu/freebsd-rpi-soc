@@ -100,7 +100,8 @@ main(void)
 	CHECK(p != NULL && p->board == RPISOC_BOARD_ZERO2W);
 	CHECK(p != NULL && p->temp.reg == 0x04 && p->temp.validMask == 1u << 10);
 	CHECK(p != NULL && p->temp.slope == -538 && p->temp.offset == 412000);
-	CHECK(p != NULL && p->powerIdMask == 0x1ffu);
+	/* Ids 0..8 and the unnamed 9 and 10, which switch there [M]. */
+	CHECK(p != NULL && p->powerIdMask == 0x7ffu);
 
 	/* The SMBIOS name is not a device tree compatible string. */
 	CHECK(rpisocProfileByFdt(matchName, "Raspberry Pi 5 Model B") == NULL);

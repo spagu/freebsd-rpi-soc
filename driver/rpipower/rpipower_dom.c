@@ -13,6 +13,8 @@
 /*
  * Ids and names: the vendor page's device list [R].  The SD card holds
  * the root file system on the boards this supports, so it is critical.
+ * Ids 9 and 10 are on the page without a name, so they are named by
+ * number; a board offers them only when its profile's mask has them.
  */
 static const struct rpipowerDom rpipowerDoms[] = {
 	{ 0, "sdcard", true },
@@ -24,6 +26,8 @@ static const struct rpipowerDom rpipowerDoms[] = {
 	{ 6, "i2c2", false },
 	{ 7, "spi", false },
 	{ 8, "ccp2tx", false },
+	{ 9, "id9", false },
+	{ 10, "id10", false },
 };
 
 #define	RPIPOWER_NDOMS	(sizeof(rpipowerDoms) / sizeof(rpipowerDoms[0]))

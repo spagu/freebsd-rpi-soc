@@ -18,9 +18,9 @@ static void
 testTable(void)
 {
 	const struct rpipowerDom *d;
-	size_t i, n = rpipowerDomCount();
+	size_t i, j, n = rpipowerDomCount();
 
-	CHECK(n == RPIPOWER_DOM_MAX && n == 9);
+	CHECK(n == RPIPOWER_DOM_MAX && n == 11);
 	for (i = 0; i < n; i++) {
 		d = rpipowerDomAt(i);
 		CHECK(d != NULL && d->id == i && d->name != NULL);
@@ -28,7 +28,7 @@ testTable(void)
 	}
 	CHECK(rpipowerDomAt(n) == NULL);
 	CHECK(rpipowerDomAt((size_t)-1) == NULL);
-	CHECK(rpipowerDomById(9) == NULL && rpipowerDomById(0xffffffffu) == NULL);
+	CHECK(rpipowerDomById(11) == NULL && rpipowerDomById(0xffffffffu) == NULL);
 
 	d = rpipowerDomById(0);
 	CHECK(d != NULL && strcmp(d->name, "sdcard") == 0 && d->critical);
@@ -36,10 +36,19 @@ testTable(void)
 	CHECK(d != NULL && strcmp(d->name, "usb") == 0 && !d->critical);
 	d = rpipowerDomById(8);
 	CHECK(d != NULL && strcmp(d->name, "ccp2tx") == 0 && !d->critical);
+	/* Unnamed by the vendor: named by number. */
+	d = rpipowerDomById(9);
+	CHECK(d != NULL && strcmp(d->name, "id9") == 0 && !d->critical);
+	d = rpipowerDomById(10);
+	CHECK(d != NULL && strcmp(d->name, "id10") == 0 && !d->critical);
 
-	/* Names are unique: they are sysctl node names. */
-	for (i = 0; i < n; i++)
+	/* Names are unique: they are sysctl node names.  Only id 0 is critical. */
+	for (i = 0; i < n; i++) {
 		CHECK(rpipowerDomAt(i)->critical == (i == 0));
+		for (j = i + 1; j < n; j++)
+			CHECK(strcmp(rpipowerDomAt(i)->name,
+			    rpipowerDomAt(j)->name) != 0);
+	}
 }
 
 static void
@@ -48,6 +57,8 @@ testMask(void)
 
 	CHECK(rpipowerDomInMask(0x1ffu, 0) && rpipowerDomInMask(0x1ffu, 8));
 	CHECK(!rpipowerDomInMask(0x1ffu, 9));
+	CHECK(rpipowerDomInMask(0x7ffu, 9) && rpipowerDomInMask(0x7ffu, 10));
+	CHECK(!rpipowerDomInMask(0x7ffu, 11));
 	CHECK(!rpipowerDomInMask(0, 0));
 	CHECK(rpipowerDomInMask(0x80000000u, 31));
 	CHECK(!rpipowerDomInMask(0xffffffffu, 32));

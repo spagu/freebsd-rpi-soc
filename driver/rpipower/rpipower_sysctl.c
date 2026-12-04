@@ -9,6 +9,7 @@
  *
  *	hw.rpipower.allow_control	loader tunable, read only; 0 (default)
  *					makes every domain read only
+ *	dev.rpipower.N.board			the board profile's name
  *	dev.rpipower.N.domain.<name>.id		firmware device id
  *	dev.rpipower.N.domain.<name>.state	1 on, 0 off (asks the firmware)
  *	dev.rpipower.N.domain.<name>.enable	read: as state; write 0 or 1
@@ -149,6 +150,8 @@ rpipowerSysctlAttach(struct rpipowerSoftc *sc)
 	sysctl_ctx_init(&sc->ctx);
 	sc->ctxInit = true;
 	list = SYSCTL_CHILDREN(device_get_sysctl_tree(sc->dev));
+	SYSCTL_ADD_STRING(&sc->ctx, list, OID_AUTO, "board", CTLFLAG_RD,
+	    __DECONST(char *, sc->board), 0, "Board profile");
 	node = SYSCTL_ADD_NODE(&sc->ctx, list, OID_AUTO, "domain",
 	    CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, "Power domains by name");
 	if (node == NULL)
