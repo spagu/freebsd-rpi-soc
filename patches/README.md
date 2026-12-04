@@ -36,7 +36,7 @@ One line in the compat table: `brcm,bcm2712-pm` with the BCM2835 PM layout. Kept
 State: partly checked.
 
 1. Done: the firmware's device tree has the PM node with `brcm,bcm2712-pm` as its only compatible and `reg` of `0x308` bytes at `0x10_7d200000` **[M]**.
-2. Partly done: with the BCM2835 offsets `rpiwdog` armed the timer and the board reset, 2 of 2 **[M]**. No comparison with the same reads on a Pi 4 and no read of the countdown **[U]**. Check: RSTC and WDOG read on both boards; read WDOG while armed (on the Pi 5 `sysctl hw.rpiwdog.ticks_left` twice, with a long timeout armed).
+2. Partly done: with the BCM2835 offsets `rpiwdog` armed the timer and the board reset, 2 of 2 **[M]**. The countdown reads on the Pi 5: it falls steadily, about 63 000 ticks/s with the sampling overhead, and freezes when disarmed **[M]**. No comparison with the same reads on a Pi 4 **[U]**. Check: RSTC and WDOG read on both boards; read WDOG while armed (on the Pi 5 `sysctl hw.rpiwdog.ticks_left` twice, with a long timeout armed).
 3. Not done: a device tree boot with the patch **[U]**. Check: boot the Pi 5 from a device tree with the patch and see `bcmwd` attach.
 
 Still not to be sent. The patch description repeats the open points.
