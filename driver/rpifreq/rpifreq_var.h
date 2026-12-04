@@ -64,8 +64,8 @@ int	rpifreqMboxProperty(struct rpifreqMbox *m, uint32_t tag, uint32_t *val,
 	    uint32_t reqWords, uint32_t valWords, uint32_t respWords);
 
 /* rpifreq_fw.c: route selection and one-tag calls. */
-int	rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase,
-	    const struct rpisocDmaWindow *mboxDma);
+int	rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, bool mboxOn,
+	    uint64_t mboxBase, const struct rpisocDmaWindow *mboxDma);
 void	rpifreqFwClose(struct rpifreqFw *fw);
 const char *rpifreqFwRouteName(const struct rpifreqFw *fw);
 int	rpifreqFwCall(struct rpifreqFw *fw, uint32_t tag, uint32_t *val,
@@ -76,7 +76,8 @@ int	rpifreqFwSetClockRate(struct rpifreqFw *fw, uint32_t hz,
 
 /* rpifreq_sysctl.c: hw.rpifreq. */
 extern uint32_t rpifreqStepMhz;		/* hw.rpifreq.step_mhz, tunable */
-extern int rpifreqMailboxAllowed;	/* hw.rpifreq.mailbox, tunable */
+extern int rpifreqMailboxAllowed;	/* hw.rpifreq.mailbox, tunable;
+					   -1: board profile decides */
 void	rpifreqSysctlSetRoute(const char *name);
 
 #endif /* _RPIFREQ_VAR_H_ */

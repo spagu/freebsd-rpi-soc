@@ -80,6 +80,7 @@ struct rpisocProfile {
 	uint64_t		rngBase;	/* RNG200 block */
 	uint64_t		mboxBase;	/* VideoCore mailbox */
 	struct rpisocDmaWindow	mboxDma;	/* buffers handed to it */
+	bool			mboxClientOn;	/* own client on by default */
 	uint32_t		powerIdMask;	/* firmware power devices, bit = id */
 };
 
@@ -108,5 +109,13 @@ const struct rpisocProfile *rpisocProfileByFdt(
  */
 bool	rpisocDmaBusAddr(const struct rpisocDmaWindow *w, uint64_t phys,
 	    uint64_t len, uint32_t *bus);
+
+/*
+ * Whether a module may use its own mailbox client on the board of `p`.
+ * `tunable` is the module's loader tunable: below 0 the profile's
+ * mboxClientOn decides, 0 is off, above 0 is on.  Always false when the
+ * profile has no mailbox address or no DMA window, whatever the tunable.
+ */
+bool	rpisocMboxClientOn(const struct rpisocProfile *p, int tunable);
 
 #endif /* _RPISOC_BOARD_H_ */

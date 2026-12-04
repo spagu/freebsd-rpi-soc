@@ -9,11 +9,12 @@
  * attached and answers, otherwise the own mailbox client.  Callers see
  * one call, rpifreqFwCall(), whatever the route.
  *
- * The own client is used only when hw.rpifreq.mailbox=1: the firmware
- * writes its reply to the buffer's bus address, which the profile's
- * mailbox DMA window gives (rpifreq_mbox.c).  A wrong window would let
- * the firmware write into memory the kernel owns, so the client stays
- * opt-in until it has run on the board.
+ * The own client is used only when the caller allows it: the board
+ * profile's default, or hw.rpifreq.mailbox when set (rpisocMboxClientOn).
+ * The firmware writes its reply to the buffer's bus address, which the
+ * profile's mailbox DMA window gives (rpifreq_mbox.c).  A wrong window
+ * would let the firmware write into memory the kernel owns, so only a
+ * profile whose window has run on its board turns the client on.
  */
 
 #include <sys/param.h>
@@ -125,17 +126,17 @@ rpifreqFwTryFirmware(struct rpifreqFw *fw)
 }
 
 int
-rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, uint64_t mboxBase,
-    const struct rpisocDmaWindow *mboxDma)
+rpifreqFwOpen(struct rpifreqFw *fw, device_t dev, bool mboxOn,
+    uint64_t mboxBase, const struct rpisocDmaWindow *mboxDma)
 {
 	uint32_t hz;
 	int error;
 
 	memset(fw, 0, sizeof(*fw));
 	if (!rpifreqFwTryFirmware(fw)) {
-		if (rpifreqMailboxAllowed == 0) {
-			device_printf(dev, "no firmware device; the own mailbox "
-			    "client needs hw.rpifreq.mailbox=1\n");
+		if (!mboxOn) {
+			device_printf(dev, "no firmware device and the own "
+			    "mailbox client is off (hw.rpifreq.mailbox)\n");
 			return (ENXIO);
 		}
 		error = rpifreqMboxOpen(&fw->mbox, mboxBase, mboxDma);

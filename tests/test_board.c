@@ -61,6 +61,44 @@ testDmaBusAddr(void)
 	CHECK(!rpisocDmaBusAddr(&wide, 0xfffffff0UL, 17, &bus));
 }
 
+/*
+ * rpisocMboxClientOn: the profile default below 0, the tunable otherwise,
+ * never without a mailbox address or DMA window.
+ */
+static void
+testMboxClientOn(void)
+{
+	const struct rpisocProfile *pi5, *pi4, *zero;
+	struct rpisocProfile p;
+
+	pi5 = rpisocProfileBySmbios("Raspberry Pi 5 Model B");
+	pi4 = rpisocProfileByFdt(matchName, "raspberrypi,4-model-b");
+	zero = rpisocProfileByFdt(matchName, "raspberrypi,model-zero-2-w");
+	CHECK(pi5 != NULL && pi4 != NULL && zero != NULL);
+	if (pi5 == NULL || pi4 == NULL || zero == NULL)
+		return;
+
+	/* Pi 5: on by default, the tunable still turns it off. */
+	CHECK(pi5->mboxClientOn);
+	CHECK(rpisocMboxClientOn(pi5, -1));
+	CHECK(!rpisocMboxClientOn(pi5, 0));
+	CHECK(rpisocMboxClientOn(pi5, 1));
+	CHECK(rpisocMboxClientOn(pi5, 2));
+
+	/* Pi 4 and Zero 2 W: off, and no tunable turns it on. */
+	CHECK(!pi4->mboxClientOn && !zero->mboxClientOn);
+	CHECK(!rpisocMboxClientOn(pi4, -1) && !rpisocMboxClientOn(pi4, 1));
+	CHECK(!rpisocMboxClientOn(zero, -1) && !rpisocMboxClientOn(zero, 1));
+
+	/* An address without a window, and a profile default of off. */
+	p = *pi5;
+	p.mboxDma.size = 0;
+	CHECK(!rpisocMboxClientOn(&p, -1) && !rpisocMboxClientOn(&p, 1));
+	p = *pi5;
+	p.mboxClientOn = false;
+	CHECK(!rpisocMboxClientOn(&p, -1) && rpisocMboxClientOn(&p, 1));
+}
+
 int
 main(void)
 {
@@ -107,5 +145,6 @@ main(void)
 	CHECK(rpisocProfileByFdt(matchNone, NULL) == NULL);
 
 	testDmaBusAddr();
+	testMboxClientOn();
 	return (CHECK_DONE("test_board"));
 }
