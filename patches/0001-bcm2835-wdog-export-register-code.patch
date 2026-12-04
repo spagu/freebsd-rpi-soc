@@ -1,47 +1,37 @@
-bcm2835_wdog: export the register code and add an attachment without FDT
+bcm2835_wdog: Export the register code, add an attachment without FDT
 
-What
-  bcmwd's register code moves into functions that take a small
-  description of the mapped PM block (struct bcmwd_hw: bus space tag,
-  handle and RSTC offset) instead of the softc, and becomes non-static:
+Move the register sequences of bcmwd into functions that take a small
+description of the mapped PM block, struct bcmwd_hw (bus space tag,
+handle and offset of RSTC), instead of the softc, and make them
+public:
 
-    int  bcmwd_hw_watchdog(const struct bcmwd_hw *, u_int cmd);
-    void bcmwd_hw_reset(const struct bcmwd_hw *);
+  int bcmwd_hw_watchdog(const struct bcmwd_hw *, u_int cmd);
+  void bcmwd_hw_reset(const struct bcmwd_hw *);
 
-  A second way to attach, for a driver that finds the block by other
-  means than a device tree (an ACPI-booted board, for one), takes the
-  caller's device and mapping and hooks the same handler into
-  watchdog(9); its detach unhooks it and disarms the timer:
+Add a second way to attach for a driver that finds the block without a
+device tree, such as one on a board booted through UEFI and ACPI.  It
+takes the caller's device and mapping, hooks the same handler into
+watchdog(9), and its detach unhooks the handler and disarms the timer:
 
-    int  bcmwd_attach_hw(device_t, const struct bcmwd_hw *,
-             struct bcmwd_softc **);
-    void bcmwd_detach_hw(struct bcmwd_softc *);
+  int bcmwd_attach_hw(device_t, const struct bcmwd_hw *,
+      struct bcmwd_softc **);
+  void bcmwd_detach_hw(struct bcmwd_softc *);
 
-  BCMWD_PM_REGS_OFFSET (0x1c, the former UPSTREAM_DTB_REGS_OFFSET) is
-  public, for callers that map the PM block from its start.
+BCMWD_PM_REGS_OFFSET (0x1c, the former UPSTREAM_DTB_REGS_OFFSET) is now
+in the header for callers that map the PM block from its start.
 
-Why
-  On a board booted through UEFI/ACPI there is no device tree, so bcmwd
-  never probes, and a loadable module cannot reach its static code.
-  Such a module today has to carry its own copy of these register
-  writes.
+Without a device tree bcmwd never probes, and a loadable module cannot
+reach its static code, so such a module has to carry a copy of these
+register writes.
 
-Behaviour of the device tree attachment
-  Unchanged: same compat strings, same register writes in the same
-  order, same message for an interval outside 1-15 s, same
-  shutdown_final handler, bcmwd_watchdog_reset() as before.  Two small
-  differences: the single-instance claim is now atomic (it is shared
-  with bcmwd_attach_hw()), and a losing attach releases its memory
-  resource instead of leaking it.  The attachment without FDT installs
-  no shutdown_final handler: the platform's own reset stays in charge.
-
-Tested
-  Build only, nothing loaded: the patched file, together with
-  0002 and a small consumer of every exported function, built as a
-  kernel module against the FreeBSD 15.1 sources on a Raspberry Pi 4,
-  for aarch64 and for armv7, with the kernel's -Werror: no warnings.
-  The unpatched file builds the same way with no warnings.  Not run on
-  hardware yet.
+The device tree attachment is unchanged in what it writes to the
+hardware: same compat strings, same writes in the same order, same
+message for an interval outside 1-15 s, same shutdown_final handler.
+Two small differences: the single-instance claim is now atomic and
+shared with bcmwd_attach_hw(), and an attach that loses releases its
+memory resource instead of leaking it.  The attachment without FDT
+installs no shutdown_final handler, so the platform's own reset stays
+in charge.
 
 --- a/sys/arm/broadcom/bcm2835/bcm2835_wdog.h
 +++ b/sys/arm/broadcom/bcm2835/bcm2835_wdog.h
