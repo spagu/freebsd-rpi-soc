@@ -1,0 +1,198 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2026 spagu
+ */
+
+/*
+ * vcprop without the device.  See vcprop_msg.h.
+ */
+
+#include <errno.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rpipower_prop.h"
+#include "vcprop_msg.h"
+
+/*
+ * Tags that only read.  Numbers from the tree's bcm2835_firmware.h and
+ * bcm2835_mbox_prop.h, GET_TIMING from the vendor's "Mailbox property
+ * interface" page via rpipower_prop.h [R].  Each answers {id, value} or
+ * less, so VCPROP_VAL_WORDS covers it.
+ */
+static const struct vcpropTag vcpropTags[] = {
+	{ "get_firmware_revision",	0x00000001u },
+	{ "get_power_state",		RPIPOWER_TAG_GET_POWER_STATE },
+	{ "get_timing",			RPIPOWER_TAG_GET_TIMING },
+	{ "get_clock_rate",		RPIFREQ_TAG_GET_CLOCK_RATE },
+	{ "get_voltage",		0x00030003u },
+	{ "get_max_clock_rate",		RPIFREQ_TAG_GET_MAX_CLOCK_RATE },
+	{ "get_max_voltage",		0x00030005u },
+	{ "get_temperature",		0x00030006u },
+	{ "get_min_clock_rate",		RPIFREQ_TAG_GET_MIN_CLOCK_RATE },
+	{ "get_min_voltage",		0x00030008u },
+	{ "get_turbo",			0x00030009u },
+	{ "get_max_temperature",	0x0003000au },
+};
+
+#define	VCPROP_NTAGS	(sizeof(vcpropTags) / sizeof(vcpropTags[0]))
+
+/* A whole-string unsigned 32-bit number, decimal, hex or octal. */
+static int
+vcpropWord(const char *s, uint32_t *w)
+{
+	unsigned long long v;
+	char *end;
+
+	if (*s == '\0' || *s == '-' || *s == '+')
+		return (EINVAL);
+	errno = 0;
+	v = strtoull(s, &end, 0);
+	if (errno != 0 || *end != '\0' || v > UINT32_MAX)
+		return (EINVAL);
+	*w = (uint32_t)v;
+	return (0);
+}
+
+const struct vcpropTag *
+vcpropTagAt(size_t index)
+{
+
+	return (index < VCPROP_NTAGS ? &vcpropTags[index] : NULL);
+}
+
+const struct vcpropTag *
+vcpropTagFind(const char *arg)
+{
+	uint32_t tag;
+	size_t i;
+	bool byNumber;
+
+	byNumber = vcpropWord(arg, &tag) == 0;
+	for (i = 0; i < VCPROP_NTAGS; i++) {
+		if (byNumber ? vcpropTags[i].tag == tag :
+		    strcmp(vcpropTags[i].name, arg) == 0)
+			return (&vcpropTags[i]);
+	}
+	return (NULL);
+}
+
+int
+vcpropParseArgs(int argc, char *const argv[], struct vcpropRequest *rq)
+{
+	const struct vcpropTag *t;
+	int i;
+
+	if (argc < 1)
+		return (EINVAL);
+	if ((t = vcpropTagFind(argv[0])) == NULL)
+		return (ENOENT);
+	if (argc - 1 > VCPROP_VAL_WORDS)
+		return (E2BIG);
+	memset(rq, 0, sizeof(*rq));
+	rq->tag = t->tag;
+	for (i = 1; i < argc; i++)
+		if (vcpropWord(argv[i], &rq->req[i - 1]) != 0)
+			return (EINVAL);
+	rq->reqWords = (uint32_t)(argc - 1);
+	return (0);
+}
+
+int
+vcpropDecode(const uint32_t *buf, size_t capWords, struct vcpropReply *rp)
+{
+	const uint32_t minBytes = (RPIFREQ_HDR_WORDS + 1) * sizeof(uint32_t);
+	uint32_t i;
+
+	if (capWords < RPIFREQ_HDR_WORDS + 1 ||
+	    buf[0] % sizeof(uint32_t) != 0 || buf[0] < minBytes ||
+	    buf[0] > capWords * sizeof(uint32_t) || buf[3] > buf[0] - minBytes)
+		return (EINVAL);
+	memset(rp, 0, sizeof(*rp));
+	rp->code = buf[1];
+	rp->tag = buf[2];
+	rp->valBytes = buf[3];
+	rp->len = buf[4];
+	rp->valWords = buf[3] / sizeof(uint32_t);
+	if (rp->valWords > VCPROP_VAL_WORDS)
+		rp->valWords = VCPROP_VAL_WORDS;
+	for (i = 0; i < rp->valWords; i++)
+		rp->val[i] = buf[RPIFREQ_HDR_WORDS + i];
+	return (0);
+}
+
+int
+vcpropFormat(const struct vcpropReply *rp, char *out, size_t outLen)
+{
+	size_t used;
+	uint32_t i;
+
+	/* A negative snprintf() result turns into a huge size_t: ENOSPC. */
+	used = (size_t)snprintf(out, outLen,
+	    "tag=0x%08x code=0x%08x size=%u len=0x%08x val=",
+	    rp->tag, rp->code, rp->valBytes, rp->len);
+	for (i = 0; i < rp->valWords && used < outLen; i++)
+		used += (size_t)snprintf(out + used, outLen - used, "%s0x%08x",
+		    i == 0 ? "" : " ", rp->val[i]);
+	return (used < outLen ? 0 : ENOSPC);
+}
+
+static int
+vcpropUsage(FILE *err)
+{
+
+	fprintf(err, "usage: vcprop -l\n"
+	    "       vcprop tag [word ...]\n"
+	    "tag: a name from -l or its number; at most %d words\n",
+	    VCPROP_VAL_WORDS);
+	return (2);
+}
+
+int
+vcpropRun(int argc, char *const argv[], FILE *out, FILE *err,
+    vcpropXfer *xfer, void *ctx)
+{
+	uint32_t buf[VCPROP_MSG_WORDS];
+	struct vcpropRequest rq;
+	struct vcpropReply rp;
+	const struct vcpropTag *t;
+	char line[128];
+	size_t i;
+	int error;
+
+	if (argc == 1 && strcmp(argv[0], "-l") == 0) {
+		for (i = 0; (t = vcpropTagAt(i)) != NULL; i++)
+			fprintf(out, "%s 0x%08x\n", t->name, t->tag);
+		return (0);
+	}
+	if (argc < 1 || argv[0][0] == '-')
+		return (vcpropUsage(err));
+	error = vcpropParseArgs(argc, argv, &rq);
+	if (error != 0) {
+		fprintf(err, "vcprop: %s\n", error == ENOENT ?
+		    "not a read tag (see -l)" : "bad or too many words");
+		return (vcpropUsage(err));
+	}
+	/* Cannot fail: reqWords <= VCPROP_VAL_WORDS words, buf fits them. */
+	(void)rpifreqPropBuild(buf, VCPROP_MSG_WORDS, rq.tag, rq.req,
+	    rq.reqWords, VCPROP_VAL_WORDS);
+	if ((error = xfer(ctx, buf)) != 0) {
+		fprintf(err, "vcprop: tag 0x%08x: %s\n", rq.tag,
+		    strerror(error));
+		return (1);
+	}
+	if (vcpropDecode(buf, VCPROP_MSG_WORDS, &rp) != 0) {
+		fprintf(err, "vcprop: reply sizes do not fit the buffer\n");
+		return (1);
+	}
+	/* Cannot fail: the longest line is under 100 bytes. */
+	(void)vcpropFormat(&rp, line, sizeof(line));
+	fprintf(out, "%s\n", line);
+	if (rp.code != RPIFREQ_CODE_RESPONSE_OK || rp.tag != rq.tag) {
+		fprintf(err, "vcprop: reply code or tag differs\n");
+		return (1);
+	}
+	return (0);
+}

@@ -14,7 +14,7 @@ Marks as in [background.md](background.md): **[M]** measured on a board, **[R]**
 | `driver/rpirng/` | hardware RNG, Pi 5 |
 | `driver/rpipower/` | power domains, Pi 4 and Zero 2 W |
 | `man/` | a section 4 manual page per module |
-| `tools/` | on-board test scripts, one per phase of the [plan](plan.md) |
+| `tools/` | on-board test scripts, one per phase of the [plan](plan.md); `vcprop`, a read-only firmware property probe |
 | `tests/` | host tests of every kernel-independent file and of the `tools/` scripts |
 
 Each module compiles the two common files into itself. Kernel-independent code sits in its own files (`*_conv`, `*_hw`, `*_prop`, `*_levels`, `*_mbox_hw`, `*_dom`) that build on any host; the kernel files only glue them to newbus, sysctl, cpufreq(4), watchdog(9), random(4) and the firmware driver.
@@ -184,6 +184,37 @@ Measured on the Pi 4 **[M]**:
 [U] Whether the Pi 4 firmware has ids 9 and 10 and switches them; its profile leaves them out until then. Check: `GET_POWER_STATE` for ids 9 to 12 through `/dev/vcio` (bit 1 of the reply set means absent), then the same on and off with read-back as on the Zero 2 W, owner present; if both switch, add them to the Pi 4 `powerIdMask`.
 [U] That the firmware leaves the value buffer of an unknown tag untouched, which the `EPROTO` check relies on. The vendor page says only that unknown tags are ignored.
 
+## vcprop
+
+`tools/vcprop` sends one firmware property tag through `/dev/vcio` and prints the reply, without loading any module. Build it with `make vcprop`; run it as root.
+
+```sh
+vcprop -l                               # the tags it sends
+vcprop get_power_state 3 0xffffffff     # tag by name or number, then up to two request words
+```
+
+- It sends only tags that read: firmware revision, `GET_POWER_STATE`, `GET_TIMING`, and the clock, voltage, temperature and turbo getters of the tree's `bcm2835_firmware.h` **[R]**. Any other tag, a `SET_` tag included, is refused before the device is opened.
+- The message is the one-tag layout of `rpifreqPropBuild()`, with a two-word value buffer. Output: `tag=… code=… size=… len=… val=… …` and exit 0; exit 1 when the transfer fails or the reply's code or tag is not the request's; exit 2 on a usage error.
+- `/dev/vcio` hands the message to `bcm2835_mbox_property()`, which returns `EIO` and copies nothing back when the reply code is not success or a tag has no response bit, and clears that bit in the reply it copies back **[R]** (`bcm2835_mbox.c`, `bcm2835_vcio.c`). So `len` prints without bit 31, and an ignored tag shows as `EIO`, not as an unchanged buffer.
+- The layout code, argument checks, reply check and run flow are in `tools/vcprop_msg.c` with host tests (`tests/test_vcprop.c`); `tools/vcprop.c` adds only `main()` and the ioctl.
+- The build is identical on the Pi 4 and the Zero 2 W (same SHA-256), with the system compiler and `-Werror` **[M]**.
+
+`GET_POWER_STATE` for ids 0 to 20 on the Zero 2 W, each once with request word 1 set to `0xffffffff` and once to 0 **[M]**: 42 of 42 replies with code `0x80000000` and `len` 8, and no kernel message. Every reply overwrote word 1.
+
+| Id | State word | Meaning |
+| --- | --- | --- |
+| 0 | 1 | on (`sdcard`) |
+| 1, 2 | 0 | off |
+| 3 | 1 | on (`usb`) |
+| 4 to 10 | 0 | off |
+| 11 to 20 | 2 | the firmware says the device does not exist |
+
+The firmware therefore knows ids 0 to 10 and none of 11 to 20, which agrees with what `rpipower` found for ids 9 to 12. Firmware revision `0x6414467a` **[M]**.
+
+On the Pi 4 no id has been read: the firmware mailbox stopped answering before `vcprop` ran (`mbox0: timeout waiting for message on chan 8` and `response channel mismatch` on every call, `bcm2835_cpufreq` failing as well), right after another project's VideoCore message test started on that board **[M]**. All four `vcprop` calls ended in `EIO`.
+
+[U] Which ids the Pi 4 firmware knows. Check: `vcprop get_power_state <id> 0xffffffff` for 0 to 20 after a boot in which the mailbox answers (`get_firmware_revision` gives code `0x80000000`).
+
 ## Why rpiwdog and rpirng carry their own register code
 
 The tree already has drivers for both kinds of block: `bcmwd` (`bcm2835_wdog.c`) and `bcmrng` (`bcm2835_rng.c`). Both are linked into GENERIC **[R]** (`sys/conf/files.arm64`). They attach only from a device tree, and their functions are static, so on the ACPI-booted Pi 5 nothing attaches **[M]**. A loadable module cannot reuse that code without a change in the tree. The tree change that would let these modules become attachments is in the backlog: export the register code behind a small interface and add an attachment that does not need a device tree.
@@ -198,6 +229,7 @@ make modules     # FreeBSD 15.1 with kernel sources in /usr/src/sys
 make install     # .ko to $(DESTDIR)/boot/modules, pages to $(DESTDIR)/usr/share/man/man4; `make uninstall` removes them and reruns `kldxref` for the modules that remain (the hints file is deleted only when no `.ko` is left)
 make man-lint    # mandoc -T lint -W warning on man/*.4
 make shellcheck  # shellcheck -x -s sh on tools/*.sh; fails on findings
+make vcprop      # tools/vcprop, the /dev/vcio probe; any C compiler, runs on the Pi 4 and Zero 2 W
 ```
 
 On a board: `kldload ./driver/rpitemp/rpitemp.ko`, then `sysctl hw.rpitemp`. Unloading reverses every step of loading. `make install` and `make uninstall` are covered on the host with stub module Makefiles (`tests/tools_cases/makefile_install.sh`); through the real bsd.kmod.mk on the Zero 2 W [M]: install into an absent `DESTDIR` creates `KMODDIR` and writes 5 `.ko`, `linker.hints` and 5 pages; uninstall from there leaves no file; uninstall beside another module (a copy of `cywfm.ko`) leaves that module and a `linker.hints` that `kldxref -d` shows naming it alone. The board's `kldxref` deletes `linker.hints` itself in a directory with no `.ko` [M], so the Makefile's own `rm -f` only covers a `kldxref` that does not.

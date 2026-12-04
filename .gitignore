@@ -14,6 +14,9 @@ opt_*.h
 /driver/*/arm64
 /driver/*/machine
 
+# Userland tool binary
+/tools/vcprop
+
 # Host test output
 *.gcda
 *.gcno
