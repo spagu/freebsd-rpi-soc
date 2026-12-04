@@ -131,7 +131,7 @@ main(void)
 	    p->rngBase == 0 && p->mboxBase == 0);
 	CHECK(p != NULL && p->temp.slope == -487 && p->temp.offset == 410040);
 	CHECK(p != NULL && p->temp.validMask == ((1u << 16) | (1u << 10)));
-	CHECK(p != NULL && p->powerIdMask == 0x1ffu);
+	CHECK(p != NULL && p->powerIdMask == 0x3ffu);
 	CHECK(p != NULL && p->mboxDma.size == 0);
 
 	p = rpisocProfileByFdt(matchName, "raspberrypi,model-zero-2-w");

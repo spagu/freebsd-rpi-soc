@@ -35,6 +35,10 @@ Known about the hardware: the SoC temperature can be read at physical address `0
 
 Not explained: `/dev/vcio` exists on the Pi 5 **[M]** although the firmware driver that normally creates it is device-tree only **[R]**. Check: `devinfo -v` and `kldstat -v` for who owns it.
 
+## Reading registers from user space
+
+Do not read SoC registers through `/dev/mem` on the boards. On the Pi 4 a read-only mapping of the PM block returned one constant word at every offset, not register data, and a read of an address not checked against the device tree took the board down until it rebooted **[M]**. Read a block through the driver that maps it (a sysctl, or a test-only module), and take addresses only from the board's device tree or the profile.
+
 ## What is not known
 
 - Whether the firmware mailbox of the Pi 5 can be reached under ACPI. The address `rpifreq` assumes (`0x107c013880`), and the bus address the firmware expects for a message buffer, are **[U]**. Check: the device tree the Pi 5's firmware leaves on the boot partition. The board's UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) do not describe the mailbox **[R]**. CPU frequency on the earlier boards goes through it.

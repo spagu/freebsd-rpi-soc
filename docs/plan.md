@@ -36,7 +36,7 @@ Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, with shared
 | 2. CPU frequency on the Pi 5 (done) | `dev.cpu.0.freq` and its levels, `powerd(8)` changing them under load, temperature and a benchmark at each level |
 | 3. Watchdog and RNG on the Pi 5 (done) | `watchdogd(8)` resets a deliberately hung board; the RNG feeds `random(4)` and passes its own health counters |
 | 4. Temperature sensor on the Pi 4 and Zero 2 W (done on both) | the sensor's value beside the firmware's, 1000 samples |
-| 5. Power domains (done on both; Pi 4: read-only and one toggle) | `rpipower`: every domain readable, states unchanged over 20 load and unload cycles; one safe domain switched off and on with the owner present |
+| 5. Power domains (done on both; Pi 4: read-only and one toggle) | `rpipower`: every domain readable, states unchanged over 20 load and unload cycles; one safe domain switched off and on with the owner present. Zero 2 W: 11 domains with firmware ids 9 and 10 (`id9`, `id10`), `--toggle` of `id9` ends `outcome=switched`, of `i2c0` `outcome=refused` (exit 3). Pi 4: the firmware knows ids 9 and 10 too; `id9` switches and is offered, switching id 10 off stalls the firmware mailbox, so it is left out |
 | 6. Release 0.1.0 | install target, manual pages, test table |
 
 ## Working assumptions

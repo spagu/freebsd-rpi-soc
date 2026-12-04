@@ -60,15 +60,16 @@ id 7
 .It ccp2tx
 id 8
 .It id9
-id 9, Zero 2 W only.
+id 9, Zero 2 W and Pi 4.
 .It id10
 id 10, Zero 2 W only.
 .El
 .Pp
 The vendor's property interface lists ids 9 and 10 without naming the
 device behind them, so they are named by number.
-On the Zero 2 W the firmware reports both and switches them; on the Pi 4
-they are not offered.
+On the Zero 2 W the firmware reports both and switches them.
+On the Pi 4 it switches id 9; switching id 10 off there stalled the
+firmware mailbox until the next boot, so id 10 is not offered.
 .Pp
 Switching is off unless
 .Va hw.rpipower.allow_control
@@ -151,8 +152,8 @@ driver was written by
 The module has been loaded and measured on a Zero 2 W and a Pi 4.
 On the Pi 4 the firmware's USB is id 3 and its id 6 is I2C2, while the
 device tree names index 6 for the USB nodes.
-Which other ids the Pi 4 firmware switches, and whether it has ids 9 and
-10, are not verified.
+Which ids other than 0, 4 and 9 the Pi 4 firmware switches is not
+verified.
 .Pp
 The domain index in the device tree's
 .Li power-domains

@@ -30,12 +30,14 @@
  * I2C1, I2C2, SPI, CCP2TX) [R: the vendor's "Mailbox property interface"
  * page].  Ids 9 and 10 have no name there (listed as unknown on the Pi 4);
  * on the Zero 2 W the firmware reports both and switches both off and on
- * [M], so that profile adds them.  On the Pi 4 they stay out until
- * measured [U].  Whether each id exists on a board is asked of the
+ * [M], so that profile adds them.  On the Pi 4 id 9 switches on and off
+ * [M] and is added; switching id 10 off stalled the firmware mailbox until
+ * the next boot, 2 of 2 [M], so id 10 stays out there.  Whether each id exists on a board is asked of the
  * firmware at attach.  The Pi 5 has none: rpipower does not support it.
  */
 #define	RPISOC_POWER_IDS_VENDOR	0x1ffu
-#define	RPISOC_POWER_IDS_UNNAMED	((1u << 9) | (1u << 10))
+#define	RPISOC_POWER_ID9		(1u << 9)
+#define	RPISOC_POWER_IDS_UNNAMED	(RPISOC_POWER_ID9 | (1u << 10))
 
 static const struct rpisocProfile rpisocProfiles[] = {
 	{
@@ -75,7 +77,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.slope = -487,
 			.offset = 410040,
 		},
-		.powerIdMask = RPISOC_POWER_IDS_VENDOR,
+		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
 	},
 	{
 		.board = RPISOC_BOARD_ZERO2W,

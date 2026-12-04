@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `vcprop unknown`: one explicit probe with tag `0x000f0001`, which no firmware documents (the firmware ignores unknown tags; not a SET), to find out whether it sets the response bit for an unknown tag. Exit 0 and a line when the reply comes back, exit 3 and `EIO` when the device refuses it; every other non-read tag stays refused. `vcprop -l` lists it. On the Zero 2 W it gets `EIO` with `mbox response error` in the kernel log: the firmware fails the whole message, so an unknown tag reaches `rpipower` as `EIO`.
 - `tools/vcprop`: read-only firmware property probe through `/dev/vcio` (`make vcprop`, FreeBSD). Only reading tags are sent; any other tag is refused before the device is opened. Message building and reply checks live in `tools/vcprop_msg.c` (reuses `rpifreqPropBuild()`), host tests at 100%. On the Zero 2 W, `GET_POWER_STATE` for ids 0 to 20: the firmware knows 0 to 10, not 11 to 20.
 - `rpiwdog`: read-only `hw.rpiwdog.ticks_left`, the live WDOG countdown, for patch 0003 check 2. On the Pi 5 it counts down steadily (about 63 000 ticks/s read through the shell, a lower bound); once disarmed the register holds its last value.
 - `rpipower`: firmware ids 9 and 10 as `id9` and `id10`, unnamed by the vendor; the Zero 2 W profile mask is now `0x7ff`, the Pi 4 stays at `0x1ff`. New `dev.rpipower.0.board` string sysctl.
@@ -36,6 +37,7 @@ All notable changes to this project will be documented in this file.
 - Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.
 
 ### Changed
+- `rpipower` Pi 4 profile: `powerIdMask` `0x3ff`, offering `id9`, which switched on and off 4 of 4 times. `id10` stays out: switching it off stalled the Pi 4 firmware mailbox until the next boot, 2 of 2.
 - `rpifreq`: the own mailbox client is on by default in the Pi 5 profile (`mboxClientOn`); `hw.rpifreq.mailbox` defaults to -1 (profile decides), 0 turns it off, and after attach the sysctl reads the value in use. The Pi 4 and Zero 2 W have no mailbox in their profile and cannot turn it on. New `rpisocMboxClientOn()`, host tests at 100%.
 - `rpiwdog`: the mutex is created with `MTX_SYSINIT` at module link, so the sysctl handler can take it during unload; unload clears and unmaps the registers under it.
 - `tools/phase5-power.sh --toggle [DOMAIN]`: switches to the opposite state and back; the `RESULT` line ends in `outcome=switched|refused|failed`. A firmware refusal (EIO, state unchanged) is one PASS and exit 3 instead of two FAILs. Without DOMAIN it toggles `id9` on the Zero 2 W and `i2c0` on the Pi 4. `tools/lib.sh` gains `rpisocPassExit`.
@@ -64,8 +66,12 @@ All notable changes to this project will be documented in this file.
   - phase 5: `rpipower` attaches with 9 of 9 domains (ids 0 to 8) on `bcm2835_firmware`; states and settle times unchanged over 20 of 20 cycles; the firmware ignores a switch of `i2c0` (`EIO`, state stays off), as on the Zero 2 W. Toggle run 13 of 15, read-only run 7 of 7.
   - install: all five modules build on 15.1-RELEASE-p7 GENERIC; `make install` gives 5 `.ko`, `linker.hints` and 5 pages; `rpitemp` and `rpipower` load from `/boot/modules` and unload. The Pi 4 and Pi 5 builds of one commit have the same SHA-256.
 - The modules are now installed on all three boards (not autoloaded; no `loader.conf` or `rc.conf` change).
+- Zero 2 W, current main: `rpipower` 11 domains with `id9` and `id10` (state 0, `settle_us` 1), `dev.rpipower.0.board` reads the board; `--toggle` of `id9` ends `outcome=switched` 16 of 16, `--toggle i2c0` `outcome=refused` exit 3 12 of 12, read-only 7 of 7. `make install` and one load by name each: `rpitemp`, `rpifreq` (`hw.rpifreq.mailbox` -1) and `rpipower` load and unload; `rpiwdog` and `rpirng` refuse with ENXIO and say `bcmwd`/`bcmrng` cover the board.
+- Pi 4, current main: installed; `rpitemp` loads and unloads, `rpiwdog` and `rpirng` refuse as on the Zero 2 W, `rpifreq` and `rpipower` fail to attach while the firmware mailbox does not answer. `vcprop` `GET_POWER_STATE` ids 0 to 20 in a window when it did: same table as the Zero 2 W (0 to 10 known). Ids 9 and 10 switch on; `id9` switches off only with request 0. Bits 16 and 10 of the temperature register set in 900 more samples, never one alone.
 
 ### Docs
+- docs/background.md: do not read SoC registers through `/dev/mem` on the boards.
+- docs/modules.md: `rpipower` switches off without the wait bit, the request the Pi 4 firmware obeys. An ignored firmware tag reaches `rpipower` as `EIO` (response bit missing), not `EPROTO`; Pi 4 power ids, mailbox stalls, and a warning against reading unchecked SoC addresses through `/dev/mem`.
 - `rpifreq(4)` and docs/modules.md: Pi 5 with and without `force_turbo=1` (1 level at 2400 MHz, or 10 levels 1500 to 2400 MHz with `powerd`), and what the firmware does without the module.
 - [docs/modules.md](docs/modules.md): modules, sysctls, Pi 5 block addresses and their sources.
 - Repository created.

@@ -10,6 +10,7 @@
  *
  *	vcprop -l			list the tags it sends
  *	vcprop get_power_state 3	one tag with its request words
+ *	vcprop unknown			an undocumented tag: exit 0 reply, 3 EIO
  *
  * The ioctl, from the tree's bcm2835_vcio.c [R]: IOCTL_MBOX_PROPERTY is
  * _IOWR(100, 0, char *); its argument holds a pointer to the message,

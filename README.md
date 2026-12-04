@@ -46,7 +46,7 @@ The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its
 | `rpifreq` | Pi 5 | cpufreq(4): `dev.cpu.0.freq`, its levels, `powerd(8)` |
 | `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s; `hw.rpiwdog.ticks_left` |
 | `rpirng` | Pi 5 | a random(4) source |
-| `rpipower` | Pi 4, Zero 2 W | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W |
+| `rpipower` | Pi 4, Zero 2 W | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W, `id9` on the Pi 4 |
 
 Each module has a manual page in `man/`.
 

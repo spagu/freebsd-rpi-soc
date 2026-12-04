@@ -223,6 +223,9 @@ testRun(void)
 	char *probe[] = { "get_power_state", "11", "0xffffffff" };
 	char *write[] = { "0x28001", "11", "1" };
 	char *bad[] = { "get_power_state", "eleven" };
+	char *unknown[] = { "unknown" };
+	char *unknownWords[] = { "unknown", "1" };
+	char *unknownNum[] = { "0xf0001" };
 	struct fakeXfer f;
 	struct runOut r;
 
@@ -231,6 +234,7 @@ testRun(void)
 	CHECK(r.rc == 0 && f.calls == 0);
 	CHECK(strstr(r.out, "get_power_state 0x00020001\n") != NULL);
 	CHECK(strstr(r.out, "get_max_temperature 0x0003000a\n") != NULL);
+	CHECK(strstr(r.out, "unknown 0x000f0001\n") != NULL);
 	runFree(&r);
 
 	/* Usage: no arguments, an option, a write tag, a bad word. */
@@ -256,6 +260,29 @@ testRun(void)
 	    f.sent[5] == 11 && f.sent[6] == 0xffffffffu && f.sent[7] == 0);
 	CHECK(strcmp(r.out, "tag=0x00020001 code=0x80000000 size=8 "
 	    "len=0x00000008 val=0x0000000b 0x00000002\n") == 0);
+	runFree(&r);
+
+	/* The unknown probe: reply back, EIO, another error, no extras. */
+	f = fakeOk();
+	r = run(1, unknown, &f);
+	CHECK(r.rc == 0 && f.calls == 1 && f.sent[2] == VCPROP_UNKNOWN_TAG &&
+	    f.sent[4] == 0);
+	CHECK(strstr(r.out, "response bit set") != NULL && r.err[0] == '\0');
+	runFree(&r);
+	f.error = EIO;
+	r = run(1, unknown, &f);
+	CHECK(r.rc == 3 && r.out[0] == '\0' && strstr(r.err, "EIO") != NULL);
+	runFree(&r);
+	f.error = EACCES;
+	r = run(1, unknown, &f);
+	CHECK(r.rc == 1 && strstr(r.err, "tag 0x000f0001: ") != NULL);
+	runFree(&r);
+	f = fakeOk();
+	r = run(2, unknownWords, &f);
+	CHECK(r.rc == 2 && f.calls == 0);
+	runFree(&r);
+	r = run(1, unknownNum, &f);
+	CHECK(r.rc == 2 && f.calls == 0);
 	runFree(&r);
 
 	/* Transfer fails, reply sizes broken, code or tag wrong. */

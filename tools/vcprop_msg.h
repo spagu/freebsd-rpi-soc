@@ -21,7 +21,16 @@
  * bcm2835_mbox.c, bcm2835_mbox_err(); bcm2835_vcio.c].
  *
  * Only tags that read are accepted: the table below.  A tag with side
- * effects cannot be sent, whatever its number.
+ * effects cannot be sent, whatever its number.  One exception, the
+ * `unknown` probe: VCPROP_UNKNOWN_TAG, a number outside every range the
+ * vendor's "Mailbox property interface" page lists (tags 0x00000001 to
+ * about 0x0006xxxx).  The firmware ignores a tag it does not know, so
+ * the probe changes nothing and is not a SET.  It tells whether the
+ * firmware sets the response bit for such a tag: if not, the device
+ * returns EIO (exit 3); if so, the reply comes back (exit 0).  The
+ * Zero 2 W answers EIO, the kernel logging "mbox response error"
+ * [M].  Bit 15 is clear: in the vendor's numbering set tags carry
+ * 0x8000.
  */
 
 #ifndef _VCPROP_MSG_H_
@@ -32,6 +41,9 @@
 #include <stdio.h>
 
 #include "rpifreq_prop.h"
+
+/* The probe tag: a tag number no firmware documents. */
+#define	VCPROP_UNKNOWN_TAG	0x000f0001u
 
 /* Value buffer of every tag in the table: {id, value} at most. */
 #define	VCPROP_VAL_WORDS	2
@@ -86,9 +98,10 @@ int vcpropDecode(const uint32_t *buf, size_t capWords,
 int vcpropFormat(const struct vcpropReply *rp, char *out, size_t outLen);
 
 /*
- * The whole run for `vcprop [-l | tag [word ...]]` (argv without the
- * program name).  Prints the reply to out, errors to err.
- * Returns the exit status: 0 done, 1 transfer or reply failed, 2 usage.
+ * The whole run for `vcprop [-l | unknown | tag [word ...]]` (argv
+ * without the program name).  Prints the reply to out, errors to err.
+ * Returns the exit status: 0 done, 1 transfer or reply failed, 2 usage,
+ * 3 `unknown` refused by the device with EIO.
  */
 int vcpropRun(int argc, char *const argv[], FILE *out, FILE *err,
 	    vcpropXfer *xfer, void *ctx);

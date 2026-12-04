@@ -145,8 +145,12 @@ vcpropUsage(FILE *err)
 
 	fprintf(err, "usage: vcprop -l\n"
 	    "       vcprop tag [word ...]\n"
-	    "tag: a name from -l or its number; at most %d words\n",
-	    VCPROP_VAL_WORDS);
+	    "       vcprop unknown\n"
+	    "tag: a name from -l or its number; at most %d words\n"
+	    "unknown: send tag 0x%08x, which no firmware documents; exit 0 "
+	    "when the reply\ncomes back (response bit set), 3 when the "
+	    "device refuses it (EIO)\n",
+	    VCPROP_VAL_WORDS, VCPROP_UNKNOWN_TAG);
 	return (2);
 }
 
@@ -161,15 +165,23 @@ vcpropRun(int argc, char *const argv[], FILE *out, FILE *err,
 	char line[128];
 	size_t i;
 	int error;
+	bool probe;
 
 	if (argc == 1 && strcmp(argv[0], "-l") == 0) {
 		for (i = 0; (t = vcpropTagAt(i)) != NULL; i++)
 			fprintf(out, "%s 0x%08x\n", t->name, t->tag);
+		fprintf(out, "unknown 0x%08x\n", VCPROP_UNKNOWN_TAG);
 		return (0);
 	}
 	if (argc < 1 || argv[0][0] == '-')
 		return (vcpropUsage(err));
-	error = vcpropParseArgs(argc, argv, &rq);
+	probe = argc == 1 && strcmp(argv[0], "unknown") == 0;
+	if (probe) {
+		memset(&rq, 0, sizeof(rq));
+		rq.tag = VCPROP_UNKNOWN_TAG;
+		error = 0;
+	} else
+		error = vcpropParseArgs(argc, argv, &rq);
 	if (error != 0) {
 		fprintf(err, "vcprop: %s\n", error == ENOENT ?
 		    "not a read tag (see -l)" : "bad or too many words");
@@ -179,6 +191,12 @@ vcpropRun(int argc, char *const argv[], FILE *out, FILE *err,
 	(void)rpifreqPropBuild(buf, VCPROP_MSG_WORDS, rq.tag, rq.req,
 	    rq.reqWords, VCPROP_VAL_WORDS);
 	if ((error = xfer(ctx, buf)) != 0) {
+		if (probe && error == EIO) {
+			fprintf(err, "vcprop: unknown tag 0x%08x: EIO, the "
+			    "firmware did not answer it (see dmesg)\n",
+			    rq.tag);
+			return (3);
+		}
 		fprintf(err, "vcprop: tag 0x%08x: %s\n", rq.tag,
 		    strerror(error));
 		return (1);
@@ -194,5 +212,8 @@ vcpropRun(int argc, char *const argv[], FILE *out, FILE *err,
 		fprintf(err, "vcprop: reply code or tag differs\n");
 		return (1);
 	}
+	if (probe)
+		fprintf(out, "vcprop: unknown tag 0x%08x: reply came back, "
+		    "response bit set\n", rq.tag);
 	return (0);
 }
