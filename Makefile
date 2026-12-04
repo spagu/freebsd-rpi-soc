@@ -11,6 +11,13 @@ MODULES =	rpitemp rpifreq rpiwdog rpirng rpipower
 KMODDIR ?=	/boot/modules
 MANDIR ?=	/usr/share/man/man4
 INSTALL ?=	install
+# Userland probe of /dev/vcio (tools/vcprop.c); runs as root on a board
+# with the firmware mailbox, builds anywhere with a C compiler.
+CC ?=		cc
+VCPROP_SRCS =	tools/vcprop.c tools/vcprop_msg.c driver/rpifreq/rpifreq_prop.c
+VCPROP_HDRS =	tools/vcprop_msg.h driver/rpifreq/rpifreq_prop.h \
+		driver/rpipower/rpipower_prop.h
+
 # Rebuilds linker.hints after uninstall; skipped when it is not on PATH.
 KLDXREF ?=	kldxref
 
@@ -22,7 +29,8 @@ help:
 	@echo "make install       install the modules to DESTDIR$(KMODDIR) and the man pages to DESTDIR$(MANDIR) (FreeBSD, after make modules)"
 	@echo "make uninstall      remove what make install put there"
 	@echo "make shellcheck     shellcheck -x -s sh on tools/*.sh; fails on findings"
-	@echo "make man-lint       mandoc -T lint -W warning on man/*.4"
+	@echo "make vcprop         build tools/vcprop, a read-only firmware property probe through /dev/vcio"
+	@echo "make man-lint      mandoc -T lint -W warning on man/*.4"
 	@echo "make clean          remove build and test output"
 	@echo "modules: $(MODULES)"
 
@@ -66,11 +74,19 @@ uninstall:
 		rm -f "$(DESTDIR)$(KMODDIR)/linker.hints"; \
 	fi
 
+vcprop: tools/vcprop
+
+tools/vcprop: $(VCPROP_SRCS) $(VCPROP_HDRS)
+	$(CC) -O2 -Wall -Wextra -Werror -Itools -Idriver/rpifreq \
+	    -Idriver/rpipower -o $@ $(VCPROP_SRCS)
+
 man-lint:
 	mandoc -T lint -W warning man/*.4
 
 clean:
+	rm -f tools/vcprop
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 
-.PHONY: help test shellcheck coverage kcheck modules install uninstall man-lint clean
+.PHONY: help test shellcheck coverage kcheck modules install uninstall vcprop \
+	man-lint clean
