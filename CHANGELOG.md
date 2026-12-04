@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `tools/vcprop`: read-only firmware property probe through `/dev/vcio` (`make vcprop`, FreeBSD). Only reading tags are sent; any other tag is refused before the device is opened. Message building and reply checks live in `tools/vcprop_msg.c` (reuses `rpifreqPropBuild()`), host tests at 100%. On the Zero 2 W, `GET_POWER_STATE` for ids 0 to 20: the firmware knows 0 to 10, not 11 to 20.
+- `rpiwdog`: read-only `hw.rpiwdog.ticks_left`, the live WDOG countdown, for patch 0003 check 2. On the Pi 5 it counts down steadily (about 63 000 ticks/s read through the shell, a lower bound); once disarmed the register holds its last value.
+- `rpipower`: firmware ids 9 and 10 as `id9` and `id10`, unnamed by the vendor; the Zero 2 W profile mask is now `0x7ff`, the Pi 4 stays at `0x1ff`. New `dev.rpipower.0.board` string sysctl.
 - `rpipower`: power domains of the Pi 4 and Zero 2 W (`raspberrypi,bcm2835-power`) through the firmware's `GET_POWER_STATE`, `SET_POWER_STATE` and `GET_TIMING` tags, as `dev.rpipower.0.domain.<name>.{id,state,enable,settle_us}`. Switching needs the loader tunable `hw.rpipower.allow_control=1`; the SD card domain is never switched off; unload puts back the domains the module switched. Board profiles gain `powerIdMask`. Host tests at 100%; run on the Zero 2 W (see Tested).
 - `tools/`: on-board test scripts for phases 0 to 5 (`phase0-recon.sh`, `phase1-temp-vs-fan.sh`, `phase2-freq.sh`, `phase3-rng.sh`, `phase3-wdog.sh`, `phase4-temp-vs-fw.sh`, `phase5-power.sh`), POSIX `sh` and `awk`, each ending in a `RESULT` line and undoing what it did on exit. Host tests with stub commands in `tests/test_tools.sh`, part of `make test`.
 - Manual pages `man/rpitemp.4`, `rpifreq.4`, `rpiwdog.4`, `rpirng.4`, `rpipower.4`; `make man-lint`.
@@ -33,6 +36,10 @@ All notable changes to this project will be documented in this file.
 - Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.
 
 ### Changed
+- `rpifreq`: the own mailbox client is on by default in the Pi 5 profile (`mboxClientOn`); `hw.rpifreq.mailbox` defaults to -1 (profile decides), 0 turns it off, and after attach the sysctl reads the value in use. The Pi 4 and Zero 2 W have no mailbox in their profile and cannot turn it on. New `rpisocMboxClientOn()`, host tests at 100%.
+- `rpiwdog`: the mutex is created with `MTX_SYSINIT` at module link, so the sysctl handler can take it during unload; unload clears and unmaps the registers under it.
+- `tools/phase5-power.sh --toggle [DOMAIN]`: switches to the opposite state and back; the `RESULT` line ends in `outcome=switched|refused|failed`. A firmware refusal (EIO, state unchanged) is one PASS and exit 3 instead of two FAILs. Without DOMAIN it toggles `id9` on the Zero 2 W and `i2c0` on the Pi 4. `tools/lib.sh` gains `rpisocPassExit`.
+- Patches 0001 and 0002 start with their commit messages; rechecked against FreeBSD main, where the touched files are unchanged from 15.1.
 - `tools/phase1-temp-vs-fan.sh`: default tolerance 4.0 °C. Back-to-back reads at steady load spread over 7 codes (3.85 °C), so 1.5 °C was below what the sensor itself shows.
 - `rpipower` comments and manual page: the device tree's power-domain index is not the firmware device id, and the firmware ignores some switch requests.
 - `rpiwdog` unload no longer disarms a timer it did not arm; it is refused only while its own arm is active.
@@ -43,6 +50,8 @@ All notable changes to this project will be documented in this file.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
 ### Tested
+- Pi 5, `rpifreq` default route: without a tunable it attaches through its own mailbox client (2 of 2), `hw.rpifreq.mailbox=0` refuses attach with ENXIO, `=1` matches the default; `rp1fan` loaded throughout (board below its 50 °C trip point, fan at speed 0).
+- Pi 5, `hw.rpiwdog.ticks_left` read 12 times while armed with `watchdogd -t 8`: steady countdown; constant after disarm.
 - Pi 5, phases 0 to 3 and install:
   - phase 0: PM, RNG and mailbox addresses in the boot-partition device tree match the profile; no `_CPC` or `_PSS` in ACPI; no firmware or mailbox device in `devinfo`.
   - phase 1: 1000 sample pairs beside `rp1fan`, mean difference +0.18 °C, largest 2.3 °C; 20 of 20 load and unload cycles; fan running.
@@ -57,6 +66,7 @@ All notable changes to this project will be documented in this file.
 - The modules are now installed on all three boards (not autoloaded; no `loader.conf` or `rc.conf` change).
 
 ### Docs
+- `rpifreq(4)` and docs/modules.md: Pi 5 with and without `force_turbo=1` (1 level at 2400 MHz, or 10 levels 1500 to 2400 MHz with `powerd`), and what the firmware does without the module.
 - [docs/modules.md](docs/modules.md): modules, sysctls, Pi 5 block addresses and their sources.
 - Repository created.
 - [docs/background.md](docs/background.md): which SoC functions FreeBSD 15.1 GENERIC attaches on a Pi 4, a Zero 2 W and a Pi 5, which it does not, and what the kernel sources say about why.

@@ -19,7 +19,7 @@ Five modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng` and `rpipowe
 Run on the Pi 5 (phases 0 to 3):
 
 - `rpitemp` beside `rp1fan`: 1000 sample pairs, mean difference +0.18 °C, largest 2.3 °C, 20 of 20 load and unload cycles, fan running.
-- `rpifreq`: with `hw.rpifreq.mailbox=1` it sets and reads back all 10 levels from 1500 to 2400 MHz (10 of 10), and `powerd(8)` moved the clock from 1500 to 2400 MHz under load. With `force_turbo=1` in `config.txt` the firmware reports one level, 2400 MHz. The read-back is the firmware's reported value; the real clock is backed only by a coarse benchmark (about 1.6 times faster at 2400 than at 1500 MHz).
+- `rpifreq`: through its own mailbox client, on by default on the Pi 5, it sets and reads back all 10 levels from 1500 to 2400 MHz (10 of 10), and `powerd(8)` moved the clock from 1500 to 2400 MHz under load. With `force_turbo=1` in `config.txt` the firmware reports one level, 2400 MHz. The read-back is the firmware's reported value; the real clock is backed only by a coarse benchmark (about 1.6 times faster at 2400 than at 1500 MHz).
 - `rpirng`: listed as a random(4) source, 10 of 10 checks, source gone after unload.
 - `rpiwdog`: `watchdogd -t 8` arms and disarms the timer, 11 of 11; stopping `watchdogd` while armed reset the board, 2 of 2.
 - `rpipower` loads and attaches nothing on the Pi 5, by design.
@@ -44,9 +44,9 @@ The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its
 | --- | --- | --- |
 | `rpitemp` | Pi 5, Pi 4, Zero 2 W | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
 | `rpifreq` | Pi 5 | cpufreq(4): `dev.cpu.0.freq`, its levels, `powerd(8)` |
-| `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s |
+| `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s; `hw.rpiwdog.ticks_left` |
 | `rpirng` | Pi 5 | a random(4) source |
-| `rpipower` | Pi 4, Zero 2 W | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1` |
+| `rpipower` | Pi 4, Zero 2 W | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W |
 
 Each module has a manual page in `man/`.
 
@@ -58,6 +58,7 @@ make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
 make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall (reruns kldxref on /boot/modules, KLDXREF= to override)
 make man-lint    # mandoc lint of man/*.4
 make shellcheck  # shellcheck -x -s sh on tools/*.sh
+make vcprop      # tools/vcprop: read-only firmware property probe through /dev/vcio (FreeBSD)
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
 
