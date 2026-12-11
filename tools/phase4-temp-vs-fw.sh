@@ -43,9 +43,12 @@ fwReadable() { readFw >/dev/null; }
 hasFwOid() { sysctl -N "$fwOid" >/dev/null 2>&1; }
 
 # boardTolerance BOARD: the default tolerance in degrees C for a profile.
+#   Pi 3 B: max difference 1.7 C over 1000 samples, both sources in about
+#   0.5 C steps [M]; the Zero 2 W, same sensor, stayed within 1.5 C.
 boardTolerance() {
 	case "$1" in
 	"Raspberry Pi 4 Model B") echo 3.0 ;;
+	"Raspberry Pi 3 Model B") echo 2.0 ;;
 	*) echo 1.5 ;;
 	esac
 }

@@ -153,6 +153,16 @@ case_p4_default_tolerance_pi4() {
 	expectOut 'tolerance=3.0'
 }
 
+case_p4_default_tolerance_pi3() {
+	p4Base
+	setOid hw.rpitemp.board "Raspberry Pi 3 Model B"
+	setSeq hw.rpitemp.temperature 50.0C 49.2C 52.0C 53.0C 54.0C
+	runTool phase4-temp-vs-fw.sh
+	expectRc 0
+	expectOut 'dMaxAbs=2.000'
+	expectOut 'tolerance=2.0'
+}
+
 case_p4_default_tolerance_other() {
 	p4Base
 	setOid hw.rpitemp.board "Raspberry Pi Zero 2 W"

@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 3, 2026
+.Dd December 11, 2026
 .Dt RPITEMP 4
 .Os
 .Sh NAME
@@ -51,7 +51,7 @@ for the
 .Dq brcm,bcm2711-thermal
 device tree node.
 It reads the parent AVS monitor through its syscon.
-.It Zero 2 W
+.It Zero 2 W, Pi 3 B
 A newbus driver on
 .Dq simplebus
 for the
@@ -71,6 +71,8 @@ driver is meant for these boards:
 Raspberry Pi 5 Model B
 .It
 Raspberry Pi 4 Model B
+.It
+Raspberry Pi 3 Model B
 .It
 Raspberry Pi Zero 2 W
 .El
@@ -128,7 +130,8 @@ driver was written by
 .An spagu .
 .Sh CAVEATS
 The driver was loaded and measured on the Raspberry Pi Zero 2 W, the
-Raspberry Pi 4 and the Raspberry Pi 5.
+Raspberry Pi 3 Model B, the Raspberry Pi 4 and the Raspberry Pi 5.
+On the Pi 3 B, readings agreed with the firmware's to within 1.7 degrees.
 On the Zero 2 W, readings agreed with the firmware's own temperature to
 within about 1.5 degrees Celsius.
 The register offset and valid bit of that board rest on this comparison,

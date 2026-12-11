@@ -3,12 +3,12 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 4, 2026
+.Dd December 11, 2026
 .Dt RPIPOWER 4
 .Os
 .Sh NAME
 .Nm rpipower
-.Nd Raspberry Pi 4 and Zero 2 W power domains driver
+.Nd Raspberry Pi 4, 3 B and Zero 2 W power domains driver
 .Sh SYNOPSIS
 To load the driver as a module at boot time, place the following line in
 .Xr loader.conf 5 :
@@ -22,9 +22,9 @@ To load it by hand:
 The
 .Nm
 driver shows the state of the power devices of the VideoCore firmware on
-the Raspberry Pi 4 and the Raspberry Pi Zero 2 W and, when allowed, switches
-them.
-The device trees of both boards have a
+the Raspberry Pi 4, the Raspberry Pi 3 Model B and the Raspberry Pi Zero 2 W
+and, when allowed, switches them.
+The device trees of these boards have a
 .Dq raspberrypi,bcm2835-power
 node; the kernel has no power domain framework and no driver for it, so the
 driver is a standalone provider and offers its domains through
@@ -85,7 +85,8 @@ A domain left alone is never touched.
 .Sh HARDWARE
 The
 .Nm
-driver supports the Raspberry Pi 4 Model B and the Raspberry Pi Zero 2 W.
+driver supports the Raspberry Pi 4 Model B, the Raspberry Pi 3 Model B and
+the Raspberry Pi Zero 2 W.
 It does not attach on the Raspberry Pi 5.
 .Sh LOADER TUNABLES
 .Bl -tag -width "hw.rpipower.allow_control"
@@ -149,7 +150,10 @@ The
 driver was written by
 .An spagu .
 .Sh CAVEATS
-The module has been loaded and measured on a Zero 2 W and a Pi 4.
+The module has been loaded and measured on a Zero 2 W, a Pi 4 and a Pi 3 B.
+On the Pi 3 B the firmware knows ids 9 and 10, which are not offered there
+until a switch of them has been seen, and refuses a switch of
+.Li i2c0 .
 On the Pi 4 the firmware's USB is id 3 and its id 6 is I2C2, while the
 device tree names index 6 for the USB nodes.
 On the Pi 4 the firmware switches
