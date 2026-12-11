@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- README and `rpitemp.4`: building and installing one module (`cd driver/rpitemp && make SYSDIR=/usr/src/sys && make install`, which does not install the man page), what `hw.rpitemp.raw` is (set only when the temperature is read, so 0 until then), when to rebuild (new release or kernel branch; patch-level updates untested), and the stock Pi 4 temperature sysctls.
+
 ### Added
 - `rpigio`: the Pi 5's GIO bank 0 (`0x107d508500`, `0x20` bytes) as a gpio(4) controller, so `WL_ON` (pin 28) and `BT_ON` (pin 29) are driven through `/dev/gpiocN`. Checks the layout before any write, stores by read, store and read-back under a spin mutex and fails every later store with `EIO` after one that did not take; only pins 28 and 29 are settable, the direction word and pin 20 are never written. BT_ON is an input at boot (direction word `0xefffffff`); in use mode the first request for an output writes bit 29 of the direction word only, with the data bit at 0 first, and checks that no other bit moved. Check mode by default; `hw.rpigio.write=1` allows stores. On the Pi 5: 10 of 10 BT_ON off/on cycles with read-back, 20 of 20 load and unload cycles, word `0xcfffffff` after the switch (see docs/modules.md).
 - Board profile for the Raspberry Pi 3 Model B (`raspberrypi,3-model-b`): the Zero 2 W's BCM2837 temperature layout and `powerIdMask` `0x3ff` (ids 0 to 9), so `rpitemp` and `rpipower` attach there. Host tests at 100%. Run on a Pi 3 B (see Tested).

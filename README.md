@@ -33,7 +33,7 @@ On the Pi 4, `rpitemp` agrees with the firmware's temperature within about 2 °C
 | CPU frequency (`powerd(8)`) | works | works | works | missing |
 | watchdog | works | works | works | missing |
 | hardware RNG | works | works | works | missing |
-| temperature | through the firmware; the sensor itself has no driver | through the firmware; `rpitemp` reads the sensor | through the firmware; `rpitemp` reads the sensor | no system sensor |
+| temperature | through the firmware (`dev.cpu.0.temperature`, `hw.cpufreq.temperature`); the sensor itself has no driver | through the firmware; `rpitemp` reads the sensor | through the firmware; `rpitemp` reads the sensor | no system sensor |
 | power domains | `rpipower` reads them and switches `id9`; the firmware refuses the others tried | `rpipower` reads them; the firmware refuses some switches | `rpipower` reads them and switches `id9`; the firmware refuses `i2c0` | `rpipower` does not attach |
 
 The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its gaps when loaded. On the other boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet, so `rpipower` only shows and switches them by sysctl.
@@ -62,6 +62,19 @@ make shellcheck  # shellcheck -x -s sh on tools/*.sh
 make vcprop      # tools/vcprop: read-only firmware property probe through /dev/vcio (FreeBSD)
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
+
+To build and install one module, for example `rpitemp`, on FreeBSD 15.1 with kernel sources in `/usr/src/sys`:
+
+```sh
+cd driver/rpitemp && make SYSDIR=/usr/src/sys && make install   # .ko to /boot/modules; no man page
+sysrc kld_list+=rpitemp                                         # load at every boot
+```
+
+The per-module `make install` copies only the `.ko`. The man pages are installed by the top-level `make install`, or copy `man/rpitemp.4` by hand.
+
+`hw.rpitemp.raw` is the register word of the last read of `hw.rpitemp.temperature` (or `dev.cpu.0.temperature`). The driver reads the sensor only when one of them is read, so `raw` is 0 after a load until then, and `sysctl hw.rpitemp` may print `raw` before it reads the temperature. A 0 there with a valid temperature is not a fault; read the temperature first, then `raw`.
+
+Rebuild the modules (`make clean && make modules && make install`) when the kernel changes in a way that matters to a module: an upgrade to a new release or a branch with a different kernel. The modules were built and run only against 15.1-RELEASE-p7, so a patch-level `freebsd-update` was not tested here. If `kldload` fails with an unresolved symbol or a version message after an update, rebuild.
 
 Patches for the FreeBSD tree that would let `rpiwdog` and `rpirng` reuse `bcmwd` and `bcmrng`: [patches/README.md](patches/README.md). Sysctls, attachment paths, the on-board test scripts and what is still unverified: [docs/modules.md](docs/modules.md). Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
 

@@ -90,7 +90,13 @@ Reading it fails with
 when the register has no valid value.
 .It Va hw.rpitemp.raw
 (read-only, unsigned integer)
-The last raw register value.
+The register word of the last read of
+.Va hw.rpitemp.temperature
+or
+.Va dev.cpu.0.temperature .
+The driver reads the sensor only when one of them is read, so the value is
+0 after a load until then.
+A 0 beside a valid temperature is not a fault.
 .It Va hw.rpitemp.invalid
 (read-only, unsigned integer)
 The number of invalid or implausible readings.
@@ -110,6 +116,16 @@ The same value as
 It is added only when no other driver already publishes this variable,
 as on the Pi 5, and removed when the module is unloaded.
 .El
+.Sh BUILDING
+Build and install one module from its directory:
+.Bd -literal -offset indent
+cd driver/rpitemp && make SYSDIR=/usr/src/sys && make install
+.Ed
+.Pp
+This installs the module only, not this page.
+Rebuild after an upgrade to a new release or to a kernel branch with a
+different kernel.
+The module was built and run only against 15.1-RELEASE-p7.
 .Sh SEE ALSO
 .Xr rpifreq 4 ,
 .Xr rpirng 4 ,
