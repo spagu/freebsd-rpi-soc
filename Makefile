@@ -20,6 +20,9 @@ VCPROP_HDRS =	tools/vcprop_msg.h tools/vcprop_gencmd.h \
 		tools/vcprop_throttled.h driver/rpifreq/rpifreq_prop.h \
 		driver/rpipower/rpipower_prop.h
 
+# Userland countdown-rate fit (tools/wdograte.c); reads a "ticks ns" sysctl.
+WDOGRATE_SRCS =	tools/wdograte.c tools/wdograte_fit.c
+
 # Rebuilds linker.hints after uninstall; skipped when it is not on PATH.
 KLDXREF ?=	kldxref
 
@@ -32,6 +35,8 @@ help:
 	@echo "make uninstall      remove what make install put there"
 	@echo "make shellcheck     shellcheck -x -s sh on tools/*.sh; fails on findings"
 	@echo "make vcprop         build tools/vcprop, a read-only firmware property probe through /dev/vcio, also gencmd"
+	@echo "make wdograte       build tools/wdograte, the WDOG countdown rate from a \"ticks ns\" sysctl"
+	@echo "make wdogpeek       build the test-only tools/wdogpeek.ko (FreeBSD; not installed): read-only WDOG sample where bcmwd holds the block"
 	@echo "make man-lint      mandoc -T lint -W warning on man/*.4"
 	@echo "make clean          remove build and test output"
 	@echo "modules: $(MODULES)"
@@ -82,13 +87,22 @@ tools/vcprop: $(VCPROP_SRCS) $(VCPROP_HDRS)
 	$(CC) -O2 -Wall -Wextra -Werror -Itools -Idriver/rpifreq \
 	    -Idriver/rpipower -o $@ $(VCPROP_SRCS)
 
+wdograte: tools/wdograte
+
+tools/wdograte: $(WDOGRATE_SRCS) tools/wdograte_fit.h
+	$(CC) -O2 -Wall -Wextra -Werror -Itools -o $@ $(WDOGRATE_SRCS) -lm
+
+wdogpeek:
+	cd tools/wdogpeek && $(MAKE)
+
 man-lint:
 	mandoc -T lint -W warning man/*.4
 
 clean:
-	rm -f tools/vcprop
+	rm -f tools/vcprop tools/wdograte
+	-cd tools/wdogpeek && $(MAKE) clean
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 
 .PHONY: help test shellcheck coverage kcheck modules install uninstall vcprop \
-	man-lint clean
+	wdograte wdogpeek man-lint clean

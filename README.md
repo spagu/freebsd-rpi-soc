@@ -47,7 +47,7 @@ The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its
 | --- | --- | --- |
 | `rpitemp` | Pi 5, Pi 4, Zero 2 W, Pi 3 B | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
 | `rpifreq` | Pi 5 | cpufreq(4): `dev.cpu.0.freq`, its levels, `powerd(8)` |
-| `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s; `hw.rpiwdog.ticks_left` |
+| `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s; `hw.rpiwdog.ticks_left`, `hw.rpiwdog.sample` |
 | `rpirng` | Pi 5 | a random(4) source |
 | `rpigio` | Pi 5 | gpio(4) for GIO bank 0: `WL_ON` (28) and `BT_ON` (29) as `/dev/gpiocN` outputs; BT_ON is switched to output on first use; stores only with `hw.rpigio.write=1` |
 | `rpiclk` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpiclk.0.gp0` to `gp2` `.{source,mash,rate,enable}`: the general-purpose clocks GPCLK0-2 for a header pin; read only unless `hw.rpiclk.allow_control=1`; maps only the six GP registers, beside `bcm2835_clkman`; pin functions are set with `dev.gpio.N.pin.P.function`; not loaded on a board yet |
@@ -63,6 +63,7 @@ make coverage    # fails below 98% lines or branches per file
 make kcheck      # compile the _KERNEL branches against a FreeBSD sys/ tree (SYSDIR=/usr/src/sys by default)
 make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
 make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall (reruns kldxref on /boot/modules, KLDXREF= to override)
+make wdograte    # tools/wdograte: WDOG countdown rate (ticks/s) from a "ticks ns" sysctl such as hw.rpiwdog.sample; make wdogpeek builds the test-only read-only module for boards where bcmwd holds the block (FreeBSD)
 make man-lint    # mandoc lint of man/*.4
 make shellcheck  # shellcheck -x -s sh on tools/*.sh
 make vcprop      # tools/vcprop: read-only firmware property probe through /dev/vcio (FreeBSD); also board serial, MAC, model, revision and customer OTP, and `vcprop gencmd <command>` (read-only firmware commands such as `get_throttled`, `pmic_read_adc`, `measure_temp pmic` over tag `0x00030080`: answers on the Pi 3 B **[M]**, `EIO` on the current Pi 4 firmware **[M]**)

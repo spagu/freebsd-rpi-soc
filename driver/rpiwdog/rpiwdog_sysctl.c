@@ -15,6 +15,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/kernel.h>
+#include <sys/time.h>
 #include <machine/atomic.h>
 #include <sys/sysctl.h>
 
@@ -43,6 +44,33 @@ rpiwdogSysctlTicksLeft(SYSCTL_HANDLER_ARGS)
 	return (sysctl_handle_int(oidp, &value, 0, req));
 }
 
+/*
+ * "<ticks> <ns>": the timer register and the uptime read back to back
+ * inside one critical section, so the pair is one instant to within a
+ * register read.  Fitting ticks against ns gives the countdown rate
+ * (tools/wdograte).  "0 0" while the registers are not mapped.
+ */
+static int
+rpiwdogSysctlSample(SYSCTL_HANDLER_ARGS)
+{
+	struct rpiwdogSoftc *sc = arg1;
+	char text[48];
+	uint32_t ticks = 0;
+	sbintime_t now = 0;
+
+	mtx_lock(&sc->mtx);
+	if (sc->regs != NULL) {
+		critical_enter();
+		ticks = rpiwdogHwTicksLeft(sc->regs);
+		now = sbinuptime();
+		critical_exit();
+	}
+	mtx_unlock(&sc->mtx);
+	snprintf(text, sizeof(text), "%u %ju", ticks,
+	    (uintmax_t)sbttons(now));
+	return (sysctl_handle_string(oidp, text, sizeof(text), req));
+}
+
 static SYSCTL_NODE(_hw, OID_AUTO, rpiwdog, CTLFLAG_RD | CTLFLAG_MPSAFE, 0,
     "Raspberry Pi 5 hardware watchdog");
 
@@ -61,3 +89,9 @@ SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, ticks_left,
     CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, &rpiwdog, 0,
     rpiwdogSysctlTicksLeft, "IU",
     "Timer register, 20 bits in 1/65536 s; 0 when the block is not mapped");
+
+/* hw.rpiwdog.sample: "ticks ns", one instant; see rpiwdogSysctlSample(). */
+SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, sample,
+    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, &rpiwdog, 0,
+    rpiwdogSysctlSample, "A",
+    "Timer register and uptime in ns, read together: \"ticks ns\"");

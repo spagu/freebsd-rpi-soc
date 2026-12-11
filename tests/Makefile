@@ -16,6 +16,7 @@
 #   test_auxspi      driver/rpiauxspi/rpiauxspi_hw.c (aux SPI logic)
 #   test_vcprop      tools/vcprop_msg.c (/dev/vcio probe without the device)
 #   test_vcgencmd    tools/vcprop_gencmd.c, tools/vcprop_throttled.c
+#   test_wdograte    tools/wdograte_fit.c (WDOG countdown fit)
 #
 # `make test-tools` runs the stub-driven tests of the on-target scripts in
 # ../tools (POSIX sh and awk only; see the branch map in test_tools.sh).
@@ -28,7 +29,8 @@ T =		../tools
 TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage -I$(D)/common
 TESTS =		test_board test_temp test_freq_prop test_freq_levels \
 		test_freq_mbox test_wdog test_rng test_power_dom test_power_prop \
-		test_gio test_clk test_bscs test_auxspi test_vcprop test_vcgencmd
+		test_gio test_clk test_bscs test_auxspi test_vcprop test_vcgencmd \
+		test_wdograte
 
 all: test
 
@@ -75,6 +77,9 @@ test_vcprop: test_vcprop.c check.h $(T)/vcprop_msg.c $(T)/vcprop_msg.h $(T)/vcpr
 test_vcgencmd: test_vcgencmd.c check.h $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.h
 	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcgencmd.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c
 
+test_wdograte: test_wdograte.c check.h $(T)/wdograte_fit.c $(T)/wdograte_fit.h
+	$(CC) $(TESTFLAGS) -I$(T) -o $@ test_wdograte.c $(T)/wdograte_fit.c -lm
+
 test: $(TESTS)
 	./test_board
 	./test_temp
@@ -91,6 +96,7 @@ test: $(TESTS)
 	./test_auxspi
 	./test_vcprop
 	./test_vcgencmd
+	./test_wdograte
 
 coverage: test
 	sh coverage.sh test_board rpisoc_board
@@ -114,6 +120,7 @@ coverage: test
 	sh coverage.sh test_vcprop vcprop_msg
 	sh coverage.sh test_vcgencmd vcprop_gencmd
 	sh coverage.sh test_vcgencmd vcprop_throttled
+	sh coverage.sh test_wdograte wdograte_fit
 
 test-tools:
 	sh ./test_tools.sh

@@ -80,6 +80,18 @@ Its value while the watchdog is disarmed is whatever the hardware holds and
 says nothing about protection; use
 .Va hw.rpiwdog.timeout_ms
 for that.
+.It Va hw.rpiwdog.sample
+(read-only, string)
+The text
+.Dq ticks ns :
+the timer register and the uptime in nanoseconds, read back to back with
+preemption disabled, so the pair is one instant.
+Samples taken some milliseconds apart give the countdown rate without the
+overhead of a shell: ticks fall by about 65536 per second while the
+watchdog is armed.
+It reads
+.Dq 0 0
+when the registers are not mapped.
 .El
 .Sh SEE ALSO
 .Xr rpifreq 4 ,
