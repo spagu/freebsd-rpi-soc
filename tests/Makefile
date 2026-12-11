@@ -15,6 +15,7 @@
 #   test_bscs        driver/rpibscs/rpibscs_{ring,hw,pin,ranges}.c (BSC slave)
 #   test_auxspi      driver/rpiauxspi/rpiauxspi_hw.c (aux SPI logic)
 #   test_vcprop      tools/vcprop_msg.c (/dev/vcio probe without the device)
+#   test_vcgencmd    tools/vcprop_gencmd.c, tools/vcprop_throttled.c
 #
 # `make test-tools` runs the stub-driven tests of the on-target scripts in
 # ../tools (POSIX sh and awk only; see the branch map in test_tools.sh).
@@ -27,7 +28,7 @@ T =		../tools
 TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage -I$(D)/common
 TESTS =		test_board test_temp test_freq_prop test_freq_levels \
 		test_freq_mbox test_wdog test_rng test_power_dom test_power_prop \
-		test_gio test_clk test_bscs test_auxspi test_vcprop
+		test_gio test_clk test_bscs test_auxspi test_vcprop test_vcgencmd
 
 all: test
 
@@ -68,8 +69,11 @@ test_bscs: test_bscs.c check.h $(D)/rpibscs/rpibscs_ring.c $(D)/rpibscs/rpibscs_
 test_auxspi: test_auxspi.c check.h $(D)/rpiauxspi/rpiauxspi_hw.c $(D)/rpiauxspi/rpiauxspi_hw.h $(D)/rpiauxspi/rpiauxspi_reg.h
 	$(CC) $(TESTFLAGS) -I$(D)/rpiauxspi -o $@ test_auxspi.c $(D)/rpiauxspi/rpiauxspi_hw.c
 
-test_vcprop: test_vcprop.c check.h $(T)/vcprop_msg.c $(T)/vcprop_msg.h $(D)/rpifreq/rpifreq_prop.c $(D)/rpifreq/rpifreq_prop.h $(D)/rpipower/rpipower_prop.h
-	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcprop.c $(T)/vcprop_msg.c $(D)/rpifreq/rpifreq_prop.c
+test_vcprop: test_vcprop.c check.h $(T)/vcprop_msg.c $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.c $(D)/rpifreq/rpifreq_prop.h $(D)/rpipower/rpipower_prop.h
+	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcprop.c $(T)/vcprop_msg.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c $(D)/rpifreq/rpifreq_prop.c
+
+test_vcgencmd: test_vcgencmd.c check.h $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.h
+	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcgencmd.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c
 
 test: $(TESTS)
 	./test_board
@@ -86,6 +90,7 @@ test: $(TESTS)
 	./test_bscs
 	./test_auxspi
 	./test_vcprop
+	./test_vcgencmd
 
 coverage: test
 	sh coverage.sh test_board rpisoc_board
@@ -107,6 +112,8 @@ coverage: test
 	sh coverage.sh test_bscs rpibscs_ranges
 	sh coverage.sh test_auxspi rpiauxspi_hw
 	sh coverage.sh test_vcprop vcprop_msg
+	sh coverage.sh test_vcgencmd vcprop_gencmd
+	sh coverage.sh test_vcgencmd vcprop_throttled
 
 test-tools:
 	sh ./test_tools.sh

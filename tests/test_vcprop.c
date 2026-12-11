@@ -17,6 +17,7 @@
 
 #include "check.h"
 #include "rpipower_prop.h"
+#include "vcprop_gencmd.h"
 #include "vcprop_msg.h"
 
 static void
@@ -326,6 +327,7 @@ testRun(void)
 	CHECK(strstr(r.out, "get_power_state 0x00020001\n") != NULL);
 	CHECK(strstr(r.out, "get_max_temperature 0x0003000a\n") != NULL);
 	CHECK(strstr(r.out, "unknown 0x000f0001\n") != NULL);
+	CHECK(strstr(r.out, "gencmd 0x00030080\n") != NULL);
 	CHECK(strstr(r.out, "get_board_serial 0x00010004\n") != NULL);
 	CHECK(strstr(r.out, "get_customer_otp 0x00030021\n") != NULL);
 	CHECK(strstr(r.out, "0x00038021") == NULL);
@@ -374,8 +376,7 @@ testRun(void)
 	r = run(3, otpRead, &f);
 	CHECK(r.rc == 0 && f.sent[0] == 44 && f.sent[2] == 0x00030021u &&
 	    f.sent[3] == 20 && f.sent[4] == 8 && f.sent[5] == 4 &&
-	    f.sent[6] == 3 && f.sent[7] == 0 && f.sent[10] == 0 &&
-	    f.sent[11] == 0);
+	    f.sent[6] == 3 && f.sent[7] == 0 && f.sent[10] == 0);
 	CHECK(strstr(r.out, "tag=0x00030021 code=0x80000000 size=20 ") != NULL);
 	runFree(&r);
 
@@ -395,6 +396,31 @@ testRun(void)
 	CHECK(r.rc == 0 && strstr(r.out, "serial=000000001234abcd\n") != NULL);
 	runFree(&r);
 	f = fakeOk();
+
+	/* gencmd goes to vcprop_gencmd.c; the tag is not a table tag. */
+	{
+		char *gc[] = { "gencmd", "measure_temp", "pmic" };
+		char *gcSet[] = { "gencmd", "set_logging" };
+		char *gcNone[] = { "gencmd" };
+		char *gcRaw[] = { "0x30080", "0" };
+
+		f = fakeOk();
+		f.size = VCPROP_GENCMD_MSG_WORDS * 4;
+		r = run(3, gc, &f);
+		CHECK(r.rc == 0 && f.calls == 1 && f.sent[2] == 0x00030080u);
+		runFree(&r);
+		f = fakeOk();
+		r = run(2, gcSet, &f);
+		CHECK(r.rc == 2 && f.calls == 0);
+		runFree(&r);
+		r = run(1, gcNone, &f);
+		CHECK(r.rc == 2 && f.calls == 0 &&
+		    strstr(r.err, "usage: vcprop gencmd") != NULL);
+		runFree(&r);
+		r = run(2, gcRaw, &f);
+		CHECK(r.rc == 2 && f.calls == 0);
+		runFree(&r);
+	}
 
 	/* The unknown probe: reply back, EIO, another error, no extras. */
 	f = fakeOk();

@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "rpipower_prop.h"
+#include "vcprop_gencmd.h"
 #include "vcprop_msg.h"
 
 /*
@@ -185,13 +186,16 @@ vcpropUsage(FILE *err)
 	fprintf(err, "usage: vcprop -l\n"
 	    "       vcprop tag [word ...]\n"
 	    "       vcprop unknown\n"
+	    "       vcprop gencmd command\n"
 	    "tag: a name from -l or its number; at most %d words\n"
 	    "get_customer_otp: start rows, rows 1 to %d, start + rows <= %d\n"
 	    "unknown: send tag 0x%08x, which no firmware documents; exit 0 "
 	    "when the reply\ncomes back (response bit set), 3 when the "
-	    "device refuses it (EIO)\n",
+	    "device refuses it (EIO)\n"
+	    "gencmd: a read-only firmware command through tag 0x%08x, "
+	    "see vcprop gencmd\n",
 	    VCPROP_FIXED_WORDS, VCPROP_OTP_ROWS, VCPROP_OTP_ROWS,
-	    VCPROP_UNKNOWN_TAG);
+	    VCPROP_UNKNOWN_TAG, VCPROP_GENCMD_TAG);
 	return (2);
 }
 
@@ -212,10 +216,14 @@ vcpropRun(int argc, char *const argv[], FILE *out, FILE *err,
 		for (i = 0; (t = vcpropTagAt(i)) != NULL; i++)
 			fprintf(out, "%s 0x%08x\n", t->name, t->tag);
 		fprintf(out, "unknown 0x%08x\n", VCPROP_UNKNOWN_TAG);
+		fprintf(out, "gencmd 0x%08x\n", VCPROP_GENCMD_TAG);
 		return (0);
 	}
 	if (argc < 1 || argv[0][0] == '-')
 		return (vcpropUsage(err));
+	if (strcmp(argv[0], "gencmd") == 0)
+		return (vcpropGencmdRun(argc - 1, argv + 1, out, err, xfer,
+		    ctx));
 	probe = argc == 1 && strcmp(argv[0], "unknown") == 0;
 	if (probe) {
 		memset(&rq, 0, sizeof(rq));
