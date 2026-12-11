@@ -1,6 +1,6 @@
 # Modules
 
-Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. All five modules build and have been loaded: the Pi 5 ran `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` (phases 0 to 3), the Zero 2 W and the Pi 4 ran `rpitemp` and `rpipower` (phases 4 and 5).
+Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. The first five modules build and have been loaded (`rpigio` is described in its own section): the Pi 5 ran `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` (phases 0 to 3), the Zero 2 W and the Pi 4 ran `rpitemp` and `rpipower` (phases 4 and 5).
 
 ## Layout
 
@@ -13,6 +13,7 @@ Marks as in [background.md](background.md): **[M]** measured on a board, **[R]**
 | `driver/rpiwdog/` | watchdog, Pi 5 |
 | `driver/rpirng/` | hardware RNG, Pi 5 |
 | `driver/rpipower/` | power domains, Pi 4 and Zero 2 W |
+| `driver/rpigio/` | GIO bank 0 as gpio(4): WL_ON and BT_ON, Pi 5 |
 | `man/` | a section 4 manual page per module |
 | `tools/` | on-board test scripts, one per phase of the [plan](plan.md); `vcprop`, a read-only firmware property probe |
 | `tests/` | host tests of every kernel-independent file and of the `tools/` scripts |
@@ -222,6 +223,25 @@ The firmware therefore knows ids 0 to 10 and none of 11 to 20, which agrees with
 The same on the Pi 4 after a boot in which the mailbox answered **[M]**: 42 of 42 replies with code `0x80000000` and `len` 8, and the same table: ids 0 and 3 on, 1, 2 and 4 to 10 off, 11 to 20 absent. Firmware revision `0x603793c0` **[M]**.
 
 The Pi 4 mailbox stops answering at times (`mbox0: timeout waiting for message on chan 8` and `response channel mismatch` on every call, `bcm2835_cpufreq` failing as well, every `vcprop` call `EIO`) until the next boot **[M]**. It happened once right after another project's VideoCore message test started, and twice right after a switch of id 10 off, once with `powerd` stopped, so `powerd` is not needed for it. Reads alone did not stall it **[M]**: with no switch since the boot, `vcprop` reads (`get_clock_rate`, `get_temperature`, `get_power_state 9`) gave 0 errors and no call over 2 s in three runs: 24 933 reads back to back with `powerd` running, 26 184 reads while `dev.cpu.0.freq` was set between 600 and 1500 MHz every 0.5 s (448 sets, each read back equal, `powerd` stopped), and 612 reads at one per second with `powerd` moving the clock between 600 and 1500 MHz under on and off load. So `/dev/vcio` reads next to `bcm2835_cpufreq`'s own mailbox use are not enough; the stalls seen so far followed a switch of id 10 off or the other project's test. [U] Whether another `SET` stalls it. Check: raw switches of other ids with the mailbox read after each.
+
+## rpigio
+
+Owns bank 0 of the Pi 5's BCM2712 GIO block and offers it as gpio(4), so other modules and `gpioctl(8)` drive WL_ON (pin 28) and BT_ON (pin 29) through `/dev/gpiocN` instead of each mapping the bank.
+
+- Bank: DTB node `/soc/gpio@7d508500`, `brcm,brcmstb-gpio`, `reg` size `0x40`, bank widths 32 and 4, line names 20 `PWR_GPIO`, 28 `WL_ON`, 29 `BT_ON` **[M]** (`dtc -I dtb`). Bank 0 is the first `0x20` bytes, `0x107d508500` under ACPI; the board profile carries it. ACPI declares nothing there **[M]**.
+- Attachment: `identify` adds a child of `nexus0` and sets the memory range with `bus_set_resource` **[R]** (`sys/arm64/arm64/nexus.c`: a direct child gets the range on a default allocation); then `gpiobus_add_bus` and `bus_attach_children`, as `pl061.c` does **[R]**. The module refuses on any board whose profile has no GIO bank. Attach holds the range until detach, so a second owner (the `hw.cywfm.pi5_wl_on` stage of `cywfm`) fails to map it, and this module fails attach with a message if the range is taken first.
+- Layout, not public **[U]**: data word at `+0x04`, direction word at `+0x08`, 1 = input, no set or clear registers. Check: the direction word read at attach shows pin 20 as an input and pins 28 and 29 as outputs; if it does not, the device attaches read-only. Whether the VideoCore firmware also writes the bank is unknown **[U]**; the read-back check would show it.
+- Pins: 28 and 29 are settable outputs, 20 reports input, the rest report no capabilities. The direction word is never written and pin 20 is never touched. Names reach `gpioctl -l` through `gpio_pin_getname`.
+- Stores: read, store, read back under a spin mutex. If the pin does not read back as written or another output changed (inputs excluded), both words are logged once and every later store fails with `EIO` until reload.
+- Modes: `hw.rpigio.write=0` (default) is check mode: layout read and logged, nothing written, stores fail with `EIO`. `hw.rpigio.write=1` is use mode. Detach leaves the pins as they are.
+- `/dev/gpiocN`: the unit number depends on the gpio controllers attached before; read it from `gpioctl -l -f`.
+
+| Sysctl | Meaning |
+| --- | --- |
+| `hw.rpigio.write` | loader tunable, read only: 1 allows stores to pins 28 and 29 |
+| `dev.rpigio.0.state` | attached, check mode, read-only or failed, with the words read |
+
+Board results: see the CHANGELOG entry.
 
 ## Why rpiwdog and rpirng carry their own register code
 

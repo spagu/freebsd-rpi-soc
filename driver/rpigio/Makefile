@@ -9,7 +9,7 @@ KMODDIR?=	/boot/modules
 KMOD=	rpigio
 SRCS=	rpigio.c rpigio_pin.c rpigio_rule.c
 SRCS+=	rpisoc_board.c rpisoc_detect.c
-SRCS+=	device_if.h bus_if.h gpio_if.h gpiobus_if.h ofw_bus_if.h
+SRCS+=	device_if.h bus_if.h gpio_if.h gpiobus_if.h ofw_bus_if.h opt_platform.h
 
 CFLAGS+= -I${.CURDIR}/../common
 
