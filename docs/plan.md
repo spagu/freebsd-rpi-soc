@@ -2,7 +2,7 @@
 
 Goal: the SoC functions listed in [background.md](background.md) available through FreeBSD's own interfaces (`cpufreq(4)`, `watchdog(4)`, `random(4)`, temperature sysctls), from loadable modules on stock GENERIC.
 
-State: all five modules written, host-tested, built on all three boards and loaded on the board each applies to ([modules.md](modules.md)). Phases 0 to 3 are done on the Pi 5, phase 4 on the Pi 4 and Zero 2 W, phase 5 on the Pi 4 (read-only and one toggle) and the Zero 2 W. Every phase has its test script in `tools/`. Of phase 6, the install target and the manual pages are written and `make install` has run on all three boards. Tree patches for `bcmwd` and `bcmrng` are in [patches/](../patches/README.md), checked against FreeBSD main as well.
+State: five modules written, host-tested, built on all three boards and loaded on the board each applies to ([modules.md](modules.md)). Phases 0 to 3 are done on the Pi 5, phase 4 on the Pi 4 and Zero 2 W, phase 5 on the Pi 4 (read-only and one toggle) and the Zero 2 W. Every phase has its test script in `tools/`. Of phase 6, the install target and the manual pages are written and `make install` has run on all three boards. Tree patches for `bcmwd` and `bcmrng` are in [patches/](../patches/README.md), checked against FreeBSD main as well.
 
 ## Constraints set by the project owner
 
@@ -24,8 +24,9 @@ State: all five modules written, host-tested, built on all three boards and load
 | watchdog | Pi 5 | attachment of the existing driver, if the block is the same |
 | hardware RNG | Pi 5 | attachment of the existing driver, if the block is the same |
 | power domains | Pi 4, Zero 2 W | new driver, standing alone: the tree has no power domain framework |
+| GIO bank 0 (WL_ON, BT_ON) | Pi 5 | new driver: the bank as gpio(4), one owner for the consumers that each mapped it (issue #1); run on the Pi 5: BT_ON switched to output and cycled, 20 of 20 load cycles ([modules.md](modules.md)) |
 
-Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, with shared profiles in `driver/common`.
+Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio`, with shared profiles in `driver/common`.
 
 ## Order of work
 
