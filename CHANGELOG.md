@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-11
+
 ### Changed
 - docs/background.md: Pi 5 RTC, wake alarm and power button (#8), from the Pi 5 UEFI firmware sources and the FreeBSD 15.1 tree: the RTC is reached by the firmware over mailbox tag `0x00030087`/`0x00038087` and `efirtc` can use it through GetTime and SetTime; the FADT is hardware-reduced and the DSDT has no button, GPIO-event or GED device, so the power button is not visible to the OS. The on-board checks did not run (board unreachable) and stay open.
 - README: `vcprop gencmd` status from the board runs (answers on the Pi 3 B, `EIO` on the current Pi 4 firmware) instead of [U].
@@ -73,6 +75,7 @@ All notable changes to this project will be documented in this file.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
 ### Tested
+- Pi 4, read-only. `rpiclk` attaches: the firmware runs no GPCLK unit, writes give `EPERM`, and the values were unchanged over 20 of 20 cycles. `rpipmic` attaches nothing, because there is no `iicbus`, 20 of 20 cycles. `wdogpeek` reads a frozen timer (no `watchdogd`), 20 of 20 cycles. All three build on the board.
 - Pi 3 B: all ten modules build with `-Werror`. `rpipmic` adds no device, with or without `hw.rpipmic.enable=1` (the profile has no PMIC address there), and passes 20 of 20 load cycles. Fixed: the `rpipmic` Makefile lacked `ofw_bus_if.h` and `opt_platform.h`.
 - Pi 5 bench scripts, host-tested with stub commands, not run on a board yet: `tools/rtc-check.sh` (#8, `efirtc` and the RTC: read-only survey, `-w FILE` writes the RTC through the kernel and saves the time, `-c FILE` compares `kern.boottime` after a power-off, `-b` watches dmesg for a power-button press and refuses unless `hw.acpi.power_button_state` is NONE or `RPISOC_BUTTON_OK=1`) and `tools/nvme-check.sh` (#9, `pciconf`, `nvmecontrol`, link width and speed, `-w DEVICE -y` a read-only `dd` timing; no write test).
 - Pi 3 B: `rpiwdog`, `wdogpeek` and `wdograte` build with `-Werror`. `wdogpeek` reads the disarmed timer as 0, so `wdograte` reports `frozen`, and it passed 20 of 20 load cycles. `pwm-check.sh` stops on the disabled PWM node and `auxspi-loop.sh` refuses when the pins are not in alt4, both without changing anything. `clk-pin.sh -n` prints its plan. Fixed: `pwm-check.sh` now checks the node before asking for the operator.
