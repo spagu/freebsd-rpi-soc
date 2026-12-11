@@ -11,6 +11,7 @@
 #   test_power_dom   driver/rpipower/rpipower_dom.c (domain table, rules)
 #   test_power_prop  driver/rpipower/rpipower_prop.c (firmware value words)
 #   test_gio         driver/rpigio/rpigio_rule.c (GIO bank rules)
+#   test_bscs        driver/rpibscs/rpibscs_{ring,hw,pin,ranges}.c (BSC slave)
 #   test_vcprop      tools/vcprop_msg.c (/dev/vcio probe without the device)
 #
 # `make test-tools` runs the stub-driven tests of the on-target scripts in
@@ -24,7 +25,7 @@ T =		../tools
 TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage -I$(D)/common
 TESTS =		test_board test_temp test_freq_prop test_freq_levels \
 		test_freq_mbox test_wdog test_rng test_power_dom test_power_prop \
-		test_gio test_vcprop
+		test_gio test_bscs test_vcprop
 
 all: test
 
@@ -58,6 +59,9 @@ test_power_prop: test_power_prop.c check.h $(D)/rpipower/rpipower_prop.c $(D)/rp
 test_gio: test_gio.c check.h $(D)/rpigio/rpigio_rule.c $(D)/rpigio/rpigio_rule.h
 	$(CC) $(TESTFLAGS) -I$(D)/rpigio -o $@ test_gio.c $(D)/rpigio/rpigio_rule.c
 
+test_bscs: test_bscs.c check.h $(D)/rpibscs/rpibscs_ring.c $(D)/rpibscs/rpibscs_ring.h $(D)/rpibscs/rpibscs_hw.c $(D)/rpibscs/rpibscs_hw.h $(D)/rpibscs/rpibscs_pin.c $(D)/rpibscs/rpibscs_pin.h $(D)/rpibscs/rpibscs_ranges.c $(D)/rpibscs/rpibscs_ranges.h $(D)/rpibscs/rpibscs_reg.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpibscs -o $@ test_bscs.c $(D)/rpibscs/rpibscs_ring.c $(D)/rpibscs/rpibscs_hw.c $(D)/rpibscs/rpibscs_pin.c $(D)/rpibscs/rpibscs_ranges.c
+
 test_vcprop: test_vcprop.c check.h $(T)/vcprop_msg.c $(T)/vcprop_msg.h $(D)/rpifreq/rpifreq_prop.c $(D)/rpifreq/rpifreq_prop.h $(D)/rpipower/rpipower_prop.h
 	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcprop.c $(T)/vcprop_msg.c $(D)/rpifreq/rpifreq_prop.c
 
@@ -72,6 +76,7 @@ test: $(TESTS)
 	./test_power_dom
 	./test_power_prop
 	./test_gio
+	./test_bscs
 	./test_vcprop
 
 coverage: test
@@ -86,6 +91,10 @@ coverage: test
 	sh coverage.sh test_power_dom rpipower_dom
 	sh coverage.sh test_power_prop rpipower_prop
 	sh coverage.sh test_gio rpigio_rule
+	sh coverage.sh test_bscs rpibscs_ring
+	sh coverage.sh test_bscs rpibscs_hw
+	sh coverage.sh test_bscs rpibscs_pin
+	sh coverage.sh test_bscs rpibscs_ranges
 	sh coverage.sh test_vcprop vcprop_msg
 
 test-tools:

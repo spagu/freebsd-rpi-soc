@@ -1,0 +1,192 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 11, 2026
+.Dt RPIBSCS 4
+.Os
+.Sh NAME
+.Nm rpibscs
+.Nd Raspberry Pi BSC slave as an I2C peripheral
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpibscs_load="YES"
+.Ed
+.Pp
+To load it by hand and start it:
+.Bd -literal -offset indent
+kldload rpibscs
+sysctl hw.rpibscs.address=0x42
+sysctl hw.rpibscs.enable=1
+.Ed
+.Sh DESCRIPTION
+The
+.Nm
+driver runs the BSC/SPI slave block of the BCM2835 family
+.Pq Raspberry Pi 3 Model B, Zero 2 W and Pi 4
+in its I2C mode, so that another controller can address the board as a
+peripheral with a 7-bit address.
+Bytes the master writes are read from
+.Pa /dev/rpibscs0 ;
+bytes written to it are sent when the master reads.
+The block has no DMA and cannot stretch the clock.
+The SPI slave mode of the block is not used.
+.Pp
+The block is off after loading.
+Loading maps the block and creates the device; no register is read or
+written until
+.Va hw.rpibscs.enable
+is set.
+The driver never changes the function of a pin.
+.Pp
+The SDA and SCL pins must already be in alternate function 3, set by
+the user or the firmware before enabling:
+.Bl -column "Pi 3 B, Zero 2 W" "SDA" "SCL" -offset indent
+.It Em Board Ta Em SDA Ta Em SCL
+.It Pi 3 B, Zero 2 W Ta GPIO18 Ta GPIO19
+.It Pi 4 Ta GPIO10 Ta GPIO11
+.El
+.Pp
+Alternate function 0 of GPIO18 and 19 is PCM, and of GPIO10 and 11 is
+SPI0, so a pin used by those fails the check.
+Enabling is refused with
+.Er ENXIO
+and a message naming the pin and its function when either pin is not in
+alternate function 3, with
+.Er EBUSY
+when the control register already shows the block enabled by someone else,
+and with
+.Er EINVAL
+when no address is set.
+Disabling, and unloading, write the control and address registers back as
+they were found.
+.Pp
+The block is polled by a callout while enabled, every
+.Va hw.rpibscs.poll_us
+microseconds, because the kernel has no device tree node or interrupt
+for it.
+Each poll moves up to 32 bytes each way between the FIFOs and two rings of
+4096 bytes.
+A master that writes more than the RX FIFO holds between two polls causes an
+overrun, which is counted.
+.Sh DEVICE
+.Pa /dev/rpibscs0
+can be opened by one process at a time
+.Pq Er EBUSY
+and is owned by root, mode 0600.
+.Xr read 2
+waits for at least one byte
+.Po
+.Er EWOULDBLOCK
+with
+.Dv O_NONBLOCK
+.Pc
+and returns what has arrived.
+.Xr write 2
+waits for room in the transmit ring.
+.Xr poll 2
+and
+.Xr select 2
+are supported.
+While the block is disabled, calls that would wait fail with
+.Er ENXIO ,
+and so do sleepers when it is disabled or unloaded.
+.Pp
+The ioctl requests are defined in
+.Pa driver/rpibscs/rpibscs_ioctl.h
+of the source tree:
+.Bl -tag -width "RPIBSCS_SETADDR" -offset indent
+.It Dv RPIBSCS_GETADDR
+Get the 7-bit address
+.Pq uint8_t ; 0 when none is set .
+.It Dv RPIBSCS_SETADDR
+Set it.
+Addresses 0x08 to 0x77 are accepted, the others fail with
+.Er EINVAL .
+The address may be changed while the block runs.
+.El
+.Sh HARDWARE
+The
+.Nm
+driver is meant for the Raspberry Pi 3 Model B, Zero 2 W and 4 Model B.
+It refuses to load on any other board, the Pi 5 included.
+The block's physical address is its bus address 0x7e214000 translated
+through the
+.Dq ranges
+of the
+.Pa /soc
+node of the board's device tree.
+.Sh LOADER TUNABLES
+The module has no loader tunables.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "hw.rpibscs.rx_bytes"
+.It Va hw.rpibscs.enable
+(read-write integer)
+1 enables the block after the checks above, 0 disables it.
+.It Va hw.rpibscs.address
+(read-write integer)
+7-bit slave address, 8 to 119; 0 until set.
+.It Va hw.rpibscs.poll_us
+(read-write integer)
+Microseconds between polls, 100 to 100000.
+The default is 1000.
+.It Va hw.rpibscs.board
+(read-only string)
+Board profile in use.
+.It Va hw.rpibscs.pins
+(read-only string)
+The function of the four pins of the block
+.Pq SDA, SCL, MISO, CE_N ,
+read from the GPIO function select registers.
+.It Va hw.rpibscs.regs
+(read-only string)
+The control, address, flag and status registers as read now.
+The data register is never read.
+.It Va hw.rpibscs.rx_bytes
+(read-only, 64-bit unsigned integer)
+Bytes received from the master.
+.It Va hw.rpibscs.tx_bytes
+(read-only, 64-bit unsigned integer)
+Bytes put into the transmit FIFO.
+.It Va hw.rpibscs.overruns
+(read-only, 64-bit unsigned integer)
+Receive FIFO overruns seen.
+.It Va hw.rpibscs.underruns
+(read-only, 64-bit unsigned integer)
+Transmit FIFO underruns seen: the master read with nothing queued.
+.It Va hw.rpibscs.rx_stalls
+(read-only, 64-bit unsigned integer)
+Polls that left bytes in the FIFO because the receive ring was full.
+.El
+.Sh SEE ALSO
+.Xr poll 2 ,
+.Xr read 2 ,
+.Xr write 2 ,
+.Xr iic 4 ,
+.Xr rpitemp 4 ,
+.Xr loader.conf 5 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The register description in the vendor's chapter has unclear spots: the
+status flags are listed twice with different bit positions, how the error
+flags are cleared, and what the master reads when the transmit FIFO is
+empty.
+The driver has not been run on a board yet; see
+.Pa docs/modules.md .
+.Pp
+The depth of the FIFOs is not stated, so a burst from the master at 400 kHz
+can overrun the receive FIFO between two polls.
