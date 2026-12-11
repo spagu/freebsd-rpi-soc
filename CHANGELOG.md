@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- docs/background.md: Pi 5 RTC, wake alarm and power button (#8), from the Pi 5 UEFI firmware sources and the FreeBSD 15.1 tree: the RTC is reached by the firmware over mailbox tag `0x00030087`/`0x00038087` and `efirtc` can use it through GetTime and SetTime; the FADT is hardware-reduced and the DSDT has no button, GPIO-event or GED device, so the power button is not visible to the OS. The on-board checks did not run (board unreachable) and stay open.
 - README: `vcprop gencmd` status from the board runs (answers on the Pi 3 B, `EIO` on the current Pi 4 firmware) instead of [U].
 - docs and `rpitemp.4`: which of bits 16 and 10 is the Pi 4 valid flag stays open. Only an early load from `loader.conf` could sample the sensor before the firmware starts it, and the project does not change `loader.conf`. The driver accepts either bit, so readings are not affected.
 - README and `rpitemp.4`: building and installing one module (`cd driver/rpitemp && make SYSDIR=/usr/src/sys && make install`, which does not install the man page), what `hw.rpitemp.raw` is (set only when the temperature is read, so 0 until then), when to rebuild (new release or kernel branch; patch-level updates untested), and the stock Pi 4 temperature sysctls.
