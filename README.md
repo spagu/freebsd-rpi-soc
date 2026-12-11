@@ -14,7 +14,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Six modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower` and `rpigio` (the last has been built and loaded on a Pi 5 as `gpio0` with `/dev/gpioc0`; stores not tried yet). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. All five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
+Six modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower` and `rpigio` (the last has been built and loaded on a Pi 5 as `gpio0` with `/dev/gpioc0`; a same-level store checked). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. All five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
 
 Run on the Pi 5 (phases 0 to 3):
 
@@ -34,7 +34,7 @@ On the Pi 4, `rpitemp` agrees with the firmware's temperature within about 2 °C
 | watchdog | works | works | works | missing |
 | hardware RNG | works | works | works | missing |
 | temperature | through the firmware; the sensor itself has no driver | through the firmware; `rpitemp` reads the sensor | through the firmware; `rpitemp` reads the sensor | no system sensor |
-| GPIO lines `WL_ON`, `BT_ON` (GIO bank 0) | not used | not used | not used | missing (`rpigio` loads; stores not tried yet) |
+| GPIO lines `WL_ON`, `BT_ON` (GIO bank 0) | not used | not used | not used | missing (`rpigio` loads; a same-level store on `WL_ON` checked, a level change not tried) |
 | power domains | `rpipower` reads them and switches `id9`; the firmware refuses the others tried | `rpipower` reads them; the firmware refuses some switches | `rpipower` reads them and switches `id9`; the firmware refuses `i2c0` | `rpipower` does not attach |
 
 The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its gaps when loaded, and `rpigio` is written for the GIO bank. On the other boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet, so `rpipower` only shows and switches them by sysctl.

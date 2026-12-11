@@ -183,7 +183,10 @@ No vendor document describes its registers, and the layout above is an
 assumption that the driver checks but cannot confirm.
 The VideoCore firmware may also write this bank; whether it does is not
 known.
-On a Pi 5 the module loaded and unloaded 20 of 20 times; stores have not been tried yet.
+On a Pi 5 the module loaded and unloaded 20 of 20 times, and a store of
+.Dv WL_ON
+at its current level passed the check 10 of 10 times; a store that changes
+a level has not been tried.
 .Pp
 The device is a
 .Li gpio
