@@ -35,6 +35,22 @@ Known about the hardware: the SoC temperature can be read at physical address `0
 
 Not explained: `/dev/vcio` exists on the Pi 5 **[M]** although the firmware driver that normally creates it is device-tree only **[R]**. Check: `devinfo -v` and `kldstat -v` for who owns it.
 
+## Pi 5: RTC, wake alarm and power button
+
+Where each fact comes from: **[R]** the Pi 5 UEFI firmware sources (worproject `rpi5-uefi`, its `edk2-platforms` branch `rpi5-dev`) and the FreeBSD 15.1 tree; **[M]** measured on the board; **[U]** open.
+
+RTC:
+
+- The firmware's runtime clock library (`RpiRtcLib`) implements GetTime, SetTime, GetWakeupTime and SetWakeupTime; it does not touch a register itself but asks the VideoCore firmware over the mailbox, tag `GET_RTC_REG` `0x00030087` and `SET_RTC_REG` `0x00038087`, with registers: time, alarm, alarm pending, alarm enable, battery charge voltage (with min and max), battery voltage **[R]**. Time is passed as epoch seconds, with the EFI time zone applied by the library **[R]**. So the host never needs to know the PMIC, I2C or the register layout; the path to the RTC sits behind the firmware **[R]**. The firmware project's own feature table lists the RTC as working (get and set time, wake alarm) **[R]**; that is the project's claim, not checked here.
+- FreeBSD's `efirtc` (`sys/dev/efidev/efirtc.c`, listed in the kernel files as `optional efirt efirtc`) is the consumer: it attaches to an identify-created child and calls the EFI GetTime and SetTime runtime services **[R]**. It does not use GetWakeupTime or SetWakeupTime; the wake alarm has no FreeBSD consumer **[R]**.
+- Not measured: the board did not answer on the network (no route) and its serial console returned no bytes during this session, so `dmesg`, `hw.efi`, whether `efirtc` attached, `date` against NTP and the GetTime and SetTime behaviour are **[U]**. The sysctl node in the tree is `hw.efi` **[R]**. Whether GetTime returns a valid time without a battery, and whether the time survives a power cycle, needs a battery on J5 and stays **[U]**.
+
+Power button:
+
+- The FADT is hardware-reduced ACPI: every PM1 and GPE block is empty, no sleep control or status register; the flags set are WBINVD, the sleep-button flag and HW_REDUCED_ACPI, the power-button flag is clear **[R]**. With no PM1 block a fixed-hardware power button cannot be signalled, so the `ACPI_FPB` attachment of `acpi_button` has nothing to receive **[R]**.
+- The DSDT has CPUs, the SoC and RP1 containers, the PL011 debug UART, the PCIe roots and the two SD controllers; no `PNP0C0C` or `PNP0C0E` device, no `_AEI` or GPIO interrupt resource, no generic event device (`ACPI0013`), no `_PRW` **[R]**. `acpi_button` matches only `PNP0C0C`, `ACPI_FPB`, `PNP0C0E`, `ACPI_FSB` **[R]**, so it does not attach on this firmware.
+- Conclusion from the sources: under this firmware the power button is not exposed to the OS; the J2 button is handled by the VideoCore firmware and the PMIC **[U]** (no public schematic). `gpiokeys` is device-tree only **[R]**. Whether the firmware offers a mailbox or other event for a press, or the button is only a hardware power-on and power-off, is **[U]**: it needs `acpidump -dt` and `devinfo -v` of the running board (to confirm the board's DSDT matches the sources) and a press with the board up.
+
 ## Reading registers from user space
 
 Do not read SoC registers through `/dev/mem` on the boards. On the Pi 4 a read-only mapping of the PM block returned one constant word at every offset, not register data, and a read of an address not checked against the device tree took the board down until it rebooted **[M]**. Read a block through the driver that maps it (a sysctl, or a test-only module), and take addresses only from the board's device tree or the profile.
