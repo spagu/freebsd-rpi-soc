@@ -14,7 +14,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Six modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower` and `rpigio`. The first five build, install and run as described below; `rpigio` runs on the Pi 5 in check and use mode (see [docs/modules.md](docs/modules.md)). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
+Seven modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio` and `rpiauxspi`. The first five build, install and run as described below; `rpigio` runs on the Pi 5 in check and use mode, and `rpiauxspi` (the auxiliary SPI1 and SPI2 as spibus(4)) has been compiled against the kernel headers and host-tested but not yet run on a board (see [docs/modules.md](docs/modules.md)). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
 
 Run on the Pi 5 (phases 0 to 3):
 
@@ -47,6 +47,7 @@ The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its
 | `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s; `hw.rpiwdog.ticks_left` |
 | `rpirng` | Pi 5 | a random(4) source |
 | `rpigio` | Pi 5 | gpio(4) for GIO bank 0: `WL_ON` (28) and `BT_ON` (29) as `/dev/gpiocN` outputs; BT_ON is switched to output on first use; stores only with `hw.rpigio.write=1` |
+| `rpiauxspi` | Pi 4, Zero 2 W, Pi 3 B | spibus(4) for the auxiliary SPI1 and SPI2 (3 chip selects each, modes 0 to 3, polled); the pins must already be on alt4; shares `AUX_ENABLES` with the mini UART and sets only its own bit; `hw.rpiauxspi.coreHz` overrides the clock rate the divider assumes; not run on a board yet |
 | `rpipower` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W, `id9` on the Pi 4 and Pi 3 B |
 
 Each module has a manual page in `man/`.

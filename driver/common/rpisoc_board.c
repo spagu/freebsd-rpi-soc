@@ -39,6 +39,15 @@
 #define	RPISOC_POWER_ID9		(1u << 9)
 #define	RPISOC_POWER_IDS_UNNAMED	(RPISOC_POWER_ID9 | (1u << 10))
 
+/*
+ * Firmware clock id 4, CORE [R: BCM2835_FIRMWARE_CLOCK_ID_CORE in the
+ * tree's bcm2835_firmware.h], is taken for the "system clock" that the
+ * BCM2835 datasheet says the auxiliary SPIs divide.  That the two are the
+ * same clock is not stated in the datasheet [U]; rpiauxspi can be told
+ * the rate with hw.rpiauxspi.coreHz.  The Pi 5 has no aux SPI (id 0).
+ */
+#define	RPISOC_AUXSPI_CLOCK_CORE	4u
+
 static const struct rpisocProfile rpisocProfiles[] = {
 	{
 		.board = RPISOC_BOARD_PI5,
@@ -90,6 +99,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.offset = 410040,
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
+		.auxSpiClockId = RPISOC_AUXSPI_CLOCK_CORE,
 	},
 	{
 		.board = RPISOC_BOARD_ZERO2W,
@@ -105,6 +115,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR |
 		    RPISOC_POWER_IDS_UNNAMED,
+		.auxSpiClockId = RPISOC_AUXSPI_CLOCK_CORE,
 	},
 	{
 		/*
@@ -126,6 +137,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.offset = 412000,
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
+		.auxSpiClockId = RPISOC_AUXSPI_CLOCK_CORE,
 	},
 };
 

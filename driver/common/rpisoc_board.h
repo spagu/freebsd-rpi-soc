@@ -98,6 +98,9 @@ struct rpisocProfile {
 	struct rpisocGioProfile	gio;		/* GIO bank 0 (rpigio) */
 	bool			mboxClientOn;	/* own client on by default */
 	uint32_t		powerIdMask;	/* firmware power devices, bit = id */
+	uint32_t		auxSpiClockId;	/* firmware clock id of the aux
+						   SPI system clock; 0: no aux
+						   SPI on this board */
 };
 
 /* Size mapped for each block found by address. */
