@@ -151,6 +151,8 @@ rpigioDrive(struct rpigioSoftc *sc, uint32_t pin, enum rpigioKind kind,
 	if (!blocked && (sc->dir & (1u << pin)) != 0) {
 		direction = true;
 		ok = rpigioMakeOutput(sc, pin, &before, &after);
+		if (ok)
+			sc->word2 = after;	/* the state text shows it */
 	}
 	if (!blocked && ok && kind != KIND_OUTPUT) {
 		before = bus_read_4(sc->res, sc->gio.dataOff);
