@@ -219,6 +219,42 @@
 #   restore fails, unload fails, load order    pw_restore_fails,
 #                                              pw_unload_fails, pw_module_order
 #
+# tools/rtc-check.sh
+#   usage, options mix, root, dry run          rt_usage_and_root, rt_dry_run
+#   efirtc present / absent, time-of-day
+#     warning, boottime form, clock before
+#     boottime or unreadable                   rt_survey_pass, rt_no_efirtc,
+#                                              rt_time_of_day_warning,
+#                                              rt_plain_boottime_number,
+#                                              rt_clock_before_boottime
+#   -w: ok, owner missing, disable_rtc_set 1
+#     (exit 3), file unwritable, SETTIME error rt_write_pass,
+#                                              rt_write_needs_owner,
+#                                              rt_write_refused_when_disabled,
+#                                              rt_write_file_unwritable,
+#                                              rt_write_settime_error
+#   -c: in tolerance (boundary), too far,
+#     RTC lost, bad or missing file            rt_compare_pass_and_boundary,
+#                                              rt_compare_drift_too_big,
+#                                              rt_compare_rtc_lost,
+#                                              rt_compare_bad_file
+#   -b: event seen / not seen, state refused
+#     or unreadable, override, owner missing   rt_button_pass,
+#                                              rt_button_no_event,
+#                                              rt_button_refused_state,
+#                                              rt_button_override_and_owner
+#
+# tools/nvme-check.sh
+#   usage, bad device, bad numbers, root, dry  nv_usage_and_root, nv_dry_run
+#   survey ok; no pcib; empty bus, devlist
+#     fails, no link line                      nv_survey_pass, nv_no_pcib,
+#                                              nv_empty_bus
+#   -w -y: read ok, minimum speed (boundary),
+#     owner missing, no device node, dd fails,
+#     no summary line                          nv_read_pass, nv_read_min_speed,
+#                                              nv_read_needs_owner_and_node,
+#                                              nv_read_dd_fails_or_no_summary
+#
 # Makefile install / uninstall (stub module Makefiles and kldxref)
 #   KMODDIR created before the module loop     mk_install_creates_kmoddir
 #   kldxref reruns while other .ko remain      mk_uninstall_keeps_hints_for_others

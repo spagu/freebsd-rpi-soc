@@ -129,6 +129,7 @@ exit 0
 EOF2
 
 stub date <<'EOF2'
+echo "date $*" >>"$S/calls"
 t=$(cat "$S/clock" 2>/dev/null || echo 1000)
 echo $((t + ${STUB_DATE_STEP:-2})) >"$S/clock"
 echo "$t"
@@ -139,7 +140,33 @@ echo "dd $*" >>"$S/calls"
 n=$(cat "$S/ddcount" 2>/dev/null || echo 0)
 n=$((n + 1))
 echo "$n" >"$S/ddcount"
+[ ! -f "$S/dd.out" ] || cat "$S/dd.out" >&2
 [ "$n" != "$(cat "$S/ddfail" 2>/dev/null)" ]
+EOF2
+
+# dmesg: $S/dmesg.out, plus $S/dmesg.after once the script has slept
+stub dmesg <<'EOF2'
+cat "$S/dmesg.out" 2>/dev/null
+if [ -f "$S/dmesg.after" ] && grep -q '^sleep' "$S/calls"; then
+	cat "$S/dmesg.after"
+fi
+exit 0
+EOF2
+
+# pciconf -l / -lv / -lvc: $S/pciconf.l and $S/pciconf.lvc
+stub pciconf <<'EOF2'
+echo "pciconf $*" >>"$S/calls"
+case "$1" in
+-l) cat "$S/pciconf.l" 2>/dev/null ;;
+-lvc) cat "$S/pciconf.lvc" 2>/dev/null ;;
+*) exit 1 ;;
+esac
+EOF2
+
+stub nvmecontrol <<'EOF2'
+echo "nvmecontrol $*" >>"$S/calls"
+[ ! -f "$S/nvmefail" ] || { echo "nvmecontrol: no controllers" >&2; exit 1; }
+cat "$S/nvme.out" 2>/dev/null
 EOF2
 
 stub dtc <<'EOF2'
