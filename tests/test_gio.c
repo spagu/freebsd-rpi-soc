@@ -26,7 +26,9 @@ testLayout(void)
 	CHECK(rpigioLayoutOk(DIR_OK | 0x3u));	/* other pins are not looked at */
 	CHECK(!rpigioLayoutOk(0));		/* PWR_GPIO an output */
 	CHECK(!rpigioLayoutOk(DIR_OK | WL));
-	CHECK(!rpigioLayoutOk(DIR_OK | BT));
+	CHECK(rpigioLayoutOk(DIR_OK | BT));	/* BT_ON input or output */
+	CHECK(rpigioLayoutOk(0xefffffffu));	/* as measured on the board */
+	CHECK(!rpigioLayoutOk(0xefffffffu & ~PWR));
 	CHECK(!rpigioLayoutOk(0xffffffffu));
 }
 
@@ -68,12 +70,34 @@ testWriteOk(void)
 }
 
 static void
+testDir(void)
+{
+	uint32_t dir = 0xefffffffu;
+
+	CHECK(rpigioDirWord(dir, RPIGIO_PIN_BT_ON) == 0xcfffffffu);
+	CHECK(rpigioDirWord(0xcfffffffu, RPIGIO_PIN_BT_ON) == 0xcfffffffu);
+	/* No other pin's direction is ever changed. */
+	CHECK(rpigioDirWord(dir, RPIGIO_PIN_WL_ON) == dir);
+	CHECK(rpigioDirWord(dir, RPIGIO_PIN_PWR) == dir);
+
+	CHECK(rpigioDirOk(dir, 0xcfffffffu, RPIGIO_PIN_BT_ON));
+	CHECK(rpigioDirOk(0xcfffffffu, 0xcfffffffu, RPIGIO_PIN_BT_ON));
+	CHECK(!rpigioDirOk(dir, dir, RPIGIO_PIN_BT_ON));	/* did not take */
+	CHECK(!rpigioDirOk(dir, 0xcffffffeu, RPIGIO_PIN_BT_ON)); /* another bit */
+	CHECK(!rpigioDirOk(dir, 0x8fffffffu, RPIGIO_PIN_BT_ON));
+	CHECK(!rpigioDirOk(dir, 0xefffffffu & ~PWR & 0xcfffffffu,
+	    RPIGIO_PIN_BT_ON));
+	CHECK(!rpigioDirOk(dir, 0xffffffffu, RPIGIO_PIN_WL_ON));
+	CHECK(!rpigioDirOk(dir, dir, RPIGIO_PIN_PWR));	/* no output made */
+}
+
+static void
 testCaps(void)
 {
 	uint32_t pin;
 
 	CHECK(rpigioPinCaps(28) == RPIGIO_CAP_OUTPUT);
-	CHECK(rpigioPinCaps(29) == RPIGIO_CAP_OUTPUT);
+	CHECK(rpigioPinCaps(29) == (RPIGIO_CAP_INPUT | RPIGIO_CAP_OUTPUT));
 	CHECK(rpigioPinCaps(20) == RPIGIO_CAP_INPUT);
 	for (pin = 0; pin < RPIGIO_NPINS; pin++)
 		if (pin != 20 && pin != 28 && pin != 29)
@@ -81,10 +105,12 @@ testCaps(void)
 	CHECK(rpigioPinCaps(RPIGIO_NPINS) == 0);
 
 	CHECK(rpigioSetFlags(29, RPIGIO_CAP_OUTPUT) == 0);
+	CHECK(rpigioSetFlags(29, RPIGIO_CAP_INPUT) == 0);
+	CHECK(rpigioSetFlags(28, RPIGIO_CAP_INPUT) == EINVAL);
 	CHECK(rpigioSetFlags(28, RPIGIO_CAP_OUTPUT) == 0);
 	CHECK(rpigioSetFlags(20, RPIGIO_CAP_INPUT) == 0);
 	CHECK(rpigioSetFlags(29, 0) == EINVAL);
-	CHECK(rpigioSetFlags(29, RPIGIO_CAP_INPUT) == EINVAL);
+	CHECK(rpigioSetFlags(29, RPIGIO_CAP_INPUT | RPIGIO_CAP_OUTPUT) == EINVAL);
 	CHECK(rpigioSetFlags(29, RPIGIO_CAP_OUTPUT | 0x800) == EINVAL);
 	CHECK(rpigioSetFlags(20, RPIGIO_CAP_OUTPUT) == EINVAL);
 	CHECK(rpigioSetFlags(0, RPIGIO_CAP_OUTPUT) == EINVAL);
@@ -133,6 +159,7 @@ main(void)
 	testLayout();
 	testWord();
 	testWriteOk();
+	testDir();
 	testCaps();
 	testName();
 	testStateText();

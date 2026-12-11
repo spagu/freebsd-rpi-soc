@@ -36,12 +36,22 @@ reach the two on-board lines in that bank through
 .It Em Pin Ta Em Name Ta Em Capability
 .It 20 Ta PWR_GPIO Ta input (power button), never written
 .It 28 Ta WL_ON Ta output
-.It 29 Ta BT_ON Ta output
+.It 29 Ta BT_ON Ta input or output
 .El
 .Pp
 All other pins report no capabilities.
-The direction word is never written and a pin's direction cannot be
-changed.
+The firmware leaves BT_ON an input.
+In use mode the first request to make it an output, either
+.Dv GPIO_PIN_SETFLAGS
+with
+.Dv GPIO_PIN_OUTPUT
+or the first store while it is still an input, sets its data bit to 0, so
+the radio stays off, and then clears bit 29 of the direction word and reads
+it back.
+The switch succeeds only if that bit is now clear and no other bit of the
+word changed; otherwise it fails like a failed store.
+No other direction bit is ever written, and an output is never put back to
+an input.
 .Pp
 Booted through UEFI and ACPI, the kernel attaches nothing to this block.
 .Nm
@@ -56,7 +66,7 @@ The register layout is not public.
 The driver assumes a data word at offset 0x04 and a direction word at
 offset 0x08 with 1 meaning input, and no set or clear registers.
 Before any store it checks that the direction word shows pin 20 as an input
-and pins 28 and 29 as outputs.
+and pin 28 as an output; pin 29 may be either.
 If it does not, the device attaches read-only: every store fails with
 .Er EIO
 and the words read are logged.
@@ -72,6 +82,7 @@ its own.
 .Pp
 The driver does not switch WL_ON or BT_ON on its own, at attach or at
 detach.
+Detach leaves BT_ON an output if it was made one.
 .Sh LOADER TUNABLES
 .Bl -tag -width "hw.rpigio.write"
 .It Va hw.rpigio.write
@@ -114,6 +125,8 @@ driver was written by
 .Sh CAVEATS
 The data and direction word offsets and the direction polarity are not
 documented; the layout check above is the only guard.
+Whether the data bit of an input pin latches a value written to it is not
+known; the driver therefore checks the pin's level after the switch.
 The VideoCore firmware may write the same bank; whether it does is not
 known.
 The

@@ -50,7 +50,8 @@ enum rpigioState {
 
 /*
  * True when the direction word `dir` fits the board: PWR_GPIO an input,
- * WL_ON and BT_ON outputs.  Other bits are not looked at.
+ * WL_ON an output.  BT_ON may be either: the firmware leaves it an input
+ * until something makes it an output.  Other bits are not looked at.
  */
 bool	rpigioLayoutOk(uint32_t dir);
 
@@ -66,12 +67,29 @@ uint32_t rpigioWord(uint32_t data, int pin, bool high);
 bool	rpigioWriteOk(uint32_t before, uint32_t after, uint32_t dir,
 	    int pin, bool high);
 
-/* RPIGIO_CAP_* of `pin`: output for 28 and 29, input for 20, else 0. */
+/*
+ * `dir` with `pin` made an output (its bit cleared), every other bit as it
+ * is.  Only BT_ON's direction is ever changed; for any other pin `dir` is
+ * returned unchanged.
+ */
+uint32_t rpigioDirWord(uint32_t dir, int pin);
+
+/*
+ * Whether a direction store took: `after` is `before` with `pin` made an
+ * output and no other bit changed.
+ */
+bool	rpigioDirOk(uint32_t before, uint32_t after, int pin);
+
+/*
+ * RPIGIO_CAP_* of `pin`: output for 28, input and output for 29, input
+ * for 20, else 0.
+ */
 uint32_t rpigioPinCaps(uint32_t pin);
 
 /*
- * Whether gpio(4) may be told `flags` for `pin`: 0 when it is exactly
- * the pin's one capability (nothing is written), EINVAL otherwise.
+ * Whether gpio(4) may be told `flags` for `pin`: 0 when it is exactly one
+ * of the pin's capabilities, EINVAL otherwise.  Whether that needs a
+ * write is for the caller (rpigio_pin.c) to see.
  */
 int	rpigioSetFlags(uint32_t pin, uint32_t flags);
 

@@ -23,8 +23,22 @@ rpigioLayoutOk(uint32_t dir)
 {
 
 	return ((dir & PIN_BIT(RPIGIO_PIN_PWR)) != 0 &&
-	    (dir & (PIN_BIT(RPIGIO_PIN_WL_ON) |
-	    PIN_BIT(RPIGIO_PIN_BT_ON))) == 0);
+	    (dir & PIN_BIT(RPIGIO_PIN_WL_ON)) == 0);
+}
+
+uint32_t
+rpigioDirWord(uint32_t dir, int pin)
+{
+
+	return (pin == RPIGIO_PIN_BT_ON ? dir & ~PIN_BIT(pin) : dir);
+}
+
+bool
+rpigioDirOk(uint32_t before, uint32_t after, int pin)
+{
+
+	return (after == rpigioDirWord(before, pin) &&
+	    (after & PIN_BIT(pin)) == 0);
 }
 
 uint32_t
@@ -51,8 +65,9 @@ rpigioPinCaps(uint32_t pin)
 
 	switch (pin) {
 	case RPIGIO_PIN_WL_ON:
-	case RPIGIO_PIN_BT_ON:
 		return (RPIGIO_CAP_OUTPUT);
+	case RPIGIO_PIN_BT_ON:
+		return (RPIGIO_CAP_INPUT | RPIGIO_CAP_OUTPUT);
 	case RPIGIO_PIN_PWR:
 		return (RPIGIO_CAP_INPUT);
 	default:
@@ -65,7 +80,8 @@ rpigioSetFlags(uint32_t pin, uint32_t flags)
 {
 	uint32_t caps = rpigioPinCaps(pin);
 
-	return (caps != 0 && flags == caps ? 0 : EINVAL);
+	return ((flags == RPIGIO_CAP_INPUT || flags == RPIGIO_CAP_OUTPUT) &&
+	    (flags & caps) != 0 ? 0 : EINVAL);
 }
 
 void

@@ -24,19 +24,26 @@
  *    store did not take, or an output other than the pin moved, both
  *    words are logged and this and every later store fails with EIO.
  *    Inputs are left out: the power button changes on its own.
- *  - Only pins 28 and 29 can be set; the direction word and every other
- *    pin, PWR_GPIO (20) included, are never written.
+ *  - Only pins 28 and 29 can be set.  The firmware leaves BT_ON (29) an
+ *    input; the first request to make it an output (gpio_pin_setflags
+ *    OUTPUT, or the first store while it is still an input) sets its data
+ *    bit to 0, so the radio stays off, then clears bit 29 of the
+ *    direction word and reads it back: it must show only that bit
+ *    changed, else the fault is latched like a failed store.  No other
+ *    direction bit is ever written; WL_ON (28) and PWR_GPIO (20) keep
+ *    their direction and PWR_GPIO is never written.
  *  - Two modes, chosen by the loader tunable hw.rpigio.write: 0 (the
  *    default) is check mode, which reads the layout and logs it and
  *    writes nothing; 1 is use mode, which allows the stores above.
  *  - The layout (data word, direction word, 1 = input) is not public
  *    [U].  Before any write attach checks that the direction word shows
- *    pin 20 as an input and pins 28 and 29 as outputs.  If not, the
+ *    pin 20 as an input and pin 28 as an output; pin 29 may be either.  If not, the
  *    device attaches read-only: stores fail with EIO, the reason is in
  *    dmesg and in dev.gpio.<unit>.state.
  *
  * Detach leaves the pins as they are: it switches neither WL_ON nor
- * BT_ON.
+ * BT_ON and leaves BT_ON an output if it was made one (there is no
+ * start-up state to restore: the firmware's was an input).
  */
 
 #include <sys/param.h>
@@ -176,9 +183,9 @@ rpigioAttach(device_t dev)
 	} else {
 		sc->state = RPIGIO_STATE_READONLY;
 		device_printf(dev, "direction word 0x%08x does not show pin %d "
-		    "as input and pins %d and %d as outputs: read-only, "
+		    "as input and pin %d as output: read-only, "
 		    "nothing is written\n", sc->dir, RPIGIO_PIN_PWR,
-		    RPIGIO_PIN_WL_ON, RPIGIO_PIN_BT_ON);
+		    RPIGIO_PIN_WL_ON);
 	}
 	mtx_init(&sc->mtx, device_get_nameunit(dev), "rpigio", MTX_SPIN);
 	sc->busdev = gpiobus_add_bus(dev);
