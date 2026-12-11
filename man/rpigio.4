@@ -81,11 +81,11 @@ written; every store fails with
 .Er EIO .
 .El
 .Sh SYSCTL VARIABLES
-.Bl -tag -width "dev.rpigio.0.state"
+.Bl -tag -width "dev.gpio.N.state"
 .It Va hw.rpigio.write
 (read-only) The tunable above.
-.It Va dev.rpigio.0.state
-(read-only string) One of
+.It Va dev.gpio.N.state
+(read-only string, N is the controller's unit) One of
 .Dq attached ,
 .Dq "check mode" ,
 .Dq read-only

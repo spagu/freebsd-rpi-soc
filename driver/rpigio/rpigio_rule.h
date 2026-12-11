@@ -79,7 +79,7 @@ int	rpigioSetFlags(uint32_t pin, uint32_t flags);
 void	rpigioPinName(uint32_t pin, char *name, size_t len);
 
 /*
- * The text of dev.rpigio.0.state; `word1` and `word2` are data and
+ * The text of dev.gpio.<unit>.state; `word1` and `word2` are data and
  * direction at attach, or data before and after the failed store.
  */
 void	rpigioStateText(char *buf, size_t len, enum rpigioState state,

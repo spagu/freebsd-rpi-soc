@@ -239,7 +239,7 @@ Owns bank 0 of the Pi 5's BCM2712 GIO block and offers it as gpio(4), so other m
 | Sysctl | Meaning |
 | --- | --- |
 | `hw.rpigio.write` | loader tunable, read only: 1 allows stores to pins 28 and 29 |
-| `dev.rpigio.0.state` | attached, check mode, read-only or failed, with the words read |
+| `dev.gpio.N.state` (N: the controller's unit) | attached, check mode, read-only or failed, with the words read |
 
 Board results: see the CHANGELOG entry.
 

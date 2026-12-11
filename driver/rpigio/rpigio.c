@@ -33,7 +33,7 @@
  *    [U].  Before any write attach checks that the direction word shows
  *    pin 20 as an input and pins 28 and 29 as outputs.  If not, the
  *    device attaches read-only: stores fail with EIO, the reason is in
- *    dmesg and in dev.rpigio.0.state.
+ *    dmesg and in dev.gpio.<unit>.state.
  *
  * Detach leaves the pins as they are: it switches neither WL_ON nor
  * BT_ON.
@@ -61,7 +61,12 @@
 #include "rpigio_rule.h"
 #include "rpigio_var.h"
 
-#define	RPIGIO_NAME	"rpigio"
+/*
+ * The devclass is "gpio": gpiobus attaches only under a parent of that
+ * class, and cywfm tells this module from other owners by it.  The module
+ * is still rpigio, so the state is dev.gpio.<unit>.state.
+ */
+#define	RPIGIO_NAME	"gpio"
 
 static int rpigioWrite = 0;		/* hw.rpigio.write, loader tunable */
 
@@ -72,7 +77,7 @@ SYSCTL_INT(_hw_rpigio, OID_AUTO, write, CTLFLAG_RDTUN, &rpigioWrite, 0,
 
 static device_t	rpigioChild;		/* of nexus0, ours */
 
-/* dev.rpigio.0.state: the text of rpigioStateText(), read under the mutex. */
+/* dev.gpio.<unit>.state: the text of rpigioStateText(), read under the mutex. */
 static int
 rpigioSysctlState(SYSCTL_HANDLER_ARGS)
 {
