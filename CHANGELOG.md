@@ -71,6 +71,7 @@ All notable changes to this project will be documented in this file.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
 ### Tested
+- Pi 3 B: `rpiwdog`, `wdogpeek` and `wdograte` build with `-Werror`. `wdogpeek` reads the disarmed timer as 0, so `wdograte` reports `frozen`, and it passed 20 of 20 load cycles. `pwm-check.sh` stops on the disabled PWM node and `auxspi-loop.sh` refuses when the pins are not in alt4, both without changing anything. `clk-pin.sh -n` prints its plan. Fixed: `pwm-check.sh` now checks the node before asking for the operator.
 - `vcprop gencmd`: Pi 3 B answers `get_throttled` (`throttled=0x0`), `version`, `measure_temp`, `measure_volts core`, `measure_clock arm`; the Pi 4 firmware (`0x603793c0`) does not know tag `0x00030080` (`EIO`, mailbox fine after).
 - Pi 3 B, `rpiclk`: read-only load, `EPERM` without the tunable; with it, GP0 set to 1 MHz on the oscillator, started and stopped (BUSY follows), `ERANGE` for MASH above 25 MHz, `EBUSY` on GP1 and GP2, unload restores GP0, 20 of 20 load cycles, Wi-Fi up.
 - Pi 3 B, merged main (build only, nothing loaded): all nine modules build against 15.1-RELEASE-p7 GENERIC with `-Werror`, and `nm -u` of `rpiclk`, `rpibscs` and `rpiauxspi` finds no symbol missing from the kernel. `vcprop` read tags: serial equal to U-Boot's, MAC equal to the wired interface's, revision `0xa02082`, customer OTP eight zero rows.

@@ -90,6 +90,9 @@ case_pw_node_disabled() {
 	expectOut 'enable it with the board'
 	expectOut 'outcome=stopped'
 	expect "nothing loaded" sh -c "! grep -q '^kld' '$STUB_STATE/calls'"
+	RPISOC_OWNER_PRESENT=0 runTool pwm-check.sh
+	expectRc 3
+	expectOut 'outcome=stopped'
 }
 
 case_pw_node_override() {

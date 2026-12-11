@@ -77,8 +77,6 @@ needNumber RPISOC_PWM_TOL "$tol"
 needNumber RPISOC_PWM_DUTY_TOL "$dutyTol"
 [ "$dry" -eq 0 ] || plan
 toolInit pwm-check
-[ "${RPISOC_OWNER_PRESENT:-0}" = 1 ] ||
-	toolDie 2 "a counter is read and sound may stop: set RPISOC_OWNER_PRESENT=1"
 requireRoot
 logWarn "kldunload of the PWM module writes CTL=0 and may stop jack audio"
 
@@ -140,6 +138,10 @@ case "$status" in
 *disabled*) stopDisabled "the pwm node is disabled in the device tree: enable it with the board's overlay (status = okay) and reboot, then run again" node ;;
 esac
 stepDone node 0 "node $node status '${status:-none}'"
+
+# The node check above only reads; everything below needs the operator.
+[ "${RPISOC_OWNER_PRESENT:-0}" = 1 ] ||
+	toolDie 2 "a counter is read and sound may stop: set RPISOC_OWNER_PRESENT=1"
 
 for mod in $modules; do
 	loadModule "$mod"
