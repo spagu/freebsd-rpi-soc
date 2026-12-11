@@ -206,9 +206,15 @@ rpiclkSysctlAddNumber(struct rpiclkSoftc *sc, struct sysctl_oid_list *list,
 {
 	struct sysctl_oid *oid;
 
-	oid = SYSCTL_ADD_PROC(&sc->ctx, list, OID_AUTO, name,
-	    CTLTYPE_UINT | (writable ? CTLFLAG_RW : CTLFLAG_RD) |
-	    CTLFLAG_MPSAFE, u, field, rpiclkSysctlNumber, "IU", descr);
+	/* SYSCTL_ADD_PROC checks its flags at compile time: one call each. */
+	if (writable)
+		oid = SYSCTL_ADD_PROC(&sc->ctx, list, OID_AUTO, name,
+		    CTLTYPE_UINT | CTLFLAG_RW | CTLFLAG_MPSAFE, u, field,
+		    rpiclkSysctlNumber, "IU", descr);
+	else
+		oid = SYSCTL_ADD_PROC(&sc->ctx, list, OID_AUTO, name,
+		    CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, u, field,
+		    rpiclkSysctlNumber, "IU", descr);
 	return (oid == NULL ? ENOMEM : 0);
 }
 

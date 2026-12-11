@@ -10,6 +10,7 @@ KMOD=	rpibscs
 SRCS=	rpibscs.c rpibscs_ctl.c rpibscs_dev.c rpibscs_fdt.c rpibscs_sysctl.c
 SRCS+=	rpibscs_hw.c rpibscs_pin.c rpibscs_ranges.c rpibscs_ring.c
 SRCS+=	rpisoc_board.c rpisoc_detect.c
+SRCS+=	device_if.h bus_if.h ofw_bus_if.h
 
 CFLAGS+= -I${.CURDIR}/../common
 
