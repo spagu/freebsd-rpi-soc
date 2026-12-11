@@ -90,22 +90,25 @@ testBuild(void)
 	memset(buf, 0xa5, sizeof(buf));
 	CHECK(vcpropGencmdBuild(buf, VCPROP_GENCMD_MSG_WORDS,
 	    "get_throttled") == 262 * 4);
+	/* A leading 0 word, then the text [M: Pi 3 B firmware]. */
 	CHECK(buf[0] == 1048 && buf[1] == 0 && buf[2] == 0x00030080u &&
-	    buf[3] == 1024 && buf[4] == 14);
-	CHECK(memcmp(&buf[5], "get_throttled", 14) == 0);
-	for (i = 5 + 4; i < 5 + 256; i++)
+	    buf[3] == 1024 && buf[4] == 18 && buf[5] == 0);
+	CHECK(memcmp(&buf[6], "get_throttled", 14) == 0);
+	for (i = 6 + 4; i < 5 + 256; i++)
 		CHECK(buf[i] == 0);
 	CHECK(buf[261] == 0);		/* the end tag */
 	CHECK(buf[262] == 0xa5a5a5a5u);	/* nothing written past it */
 
-	/* Longest text: 1023 bytes and the NUL fill the value buffer. */
+	/* Longest text: the 0 word, 1019 bytes and the NUL fill the buffer. */
 	memset(cmd, 'b', sizeof(cmd) - 1);
 	cmd[sizeof(cmd) - 1] = '\0';
 	CHECK(vcpropGencmdBuild(buf, VCPROP_GENCMD_MSG_WORDS, cmd) == 0);
-	cmd[1023] = '\0';
+	cmd[1020] = '\0';
+	CHECK(vcpropGencmdBuild(buf, VCPROP_GENCMD_MSG_WORDS, cmd) == 0);
+	cmd[1019] = '\0';
 	CHECK(vcpropGencmdBuild(buf, VCPROP_GENCMD_MSG_WORDS, cmd) == 1048);
-	CHECK(buf[4] == 1024 && ((char *)&buf[5])[1023] == '\0' &&
-	    buf[261] == 0);
+	CHECK(buf[4] == 1024 && buf[5] == 0 &&
+	    ((char *)&buf[6])[1019] == '\0' && buf[261] == 0);
 
 	/* Buffer too small or missing: untouched. */
 	memset(buf, 0x5a, sizeof(buf));
@@ -158,19 +161,15 @@ testDecode(void)
 	CHECK(rp.truncated && strlen(rp.text) == VCPROP_GENCMD_VAL_BYTES - 4 &&
 	    rp.text[0] == 'z' && rp.text[VCPROP_GENCMD_VAL_BYTES - 5] == 'z');
 
-	/* A length word shorter than the text bounds it, with or without NUL. */
+	/*
+	 * The length word does not bound the text: the Pi 3 B firmware
+	 * answers 4 (the status word only) with the text after it [M].
+	 */
 	fillReply(buf, 0, "abcdefgh");
-	buf[4] = 4 + 3;
-	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == 0);
-	CHECK(strcmp(rp.text, "abc") == 0 && rp.truncated);
-	buf[4] = 2;
-	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == 0);
-	CHECK(rp.text[0] == '\0' && !rp.truncated);
 	buf[4] = 4;
 	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == 0);
-	CHECK(rp.text[0] == '\0' && !rp.truncated);
-	/* A length not below the buffer size is ignored. */
-	buf[4] = VCPROP_GENCMD_VAL_BYTES;
+	CHECK(strcmp(rp.text, "abcdefgh") == 0 && !rp.truncated);
+	buf[4] = 2;
 	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == 0);
 	CHECK(strcmp(rp.text, "abcdefgh") == 0);
 
@@ -311,8 +310,8 @@ testRun(void)
 	    "since-boot: under-voltage=yes arm-frequency-capped=no "
 	    "throttled=yes soft-temperature-limit=no\n") == 0);
 	CHECK(f.calls == 1 && f.sent[0] == 1048 && f.sent[2] == 0x00030080u &&
-	    f.sent[3] == 1024 && f.sent[4] == 14 &&
-	    memcmp(&f.sent[5], "get_throttled", 14) == 0);
+	    f.sent[3] == 1024 && f.sent[4] == 18 && f.sent[5] == 0 &&
+	    memcmp(&f.sent[6], "get_throttled", 14) == 0);
 	runFree(&r);
 
 	/* Words joined by one space; text without newline gets one. */
@@ -321,7 +320,7 @@ testRun(void)
 	r = run(2, temp, &f);
 	CHECK(r.rc == 0 && strcmp(r.out, "temp=47.2'C\nstatus=0x00000007\n") ==
 	    0);
-	CHECK(memcmp(&f.sent[5], "measure_temp pmic", 18) == 0);
+	CHECK(f.sent[5] == 0 && memcmp(&f.sent[6], "measure_temp pmic", 18) == 0);
 	runFree(&r);
 
 	/* A word with a space inside is one command too; empty text. */

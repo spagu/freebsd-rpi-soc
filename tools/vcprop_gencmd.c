@@ -16,7 +16,6 @@
 #include "vcprop_throttled.h"
 
 #define	VCPROP_GENCMD_STATUS_BYTES	sizeof(uint32_t)
-#define	VCPROP_GENCMD_LEN_MASK		0x7fffffffu
 
 /* One allowed command verb and the arguments it takes. */
 struct vcpropGencmdForm {
@@ -98,9 +97,12 @@ vcpropGencmdCheck(const char *cmd)
 size_t
 vcpropGencmdBuild(uint32_t *buf, size_t capWords, const char *cmd)
 {
-	size_t textLen = strlen(cmd) + 1;
+	size_t textLen;
 
-	if (buf == NULL || textLen > VCPROP_GENCMD_VAL_BYTES ||
+	if (buf == NULL)
+		return (0);
+	textLen = strlen(cmd) + 1;
+	if (textLen > VCPROP_GENCMD_VAL_BYTES - VCPROP_GENCMD_STATUS_BYTES ||
 	    capWords < VCPROP_GENCMD_MSG_WORDS)
 		return (0);
 	memset(buf, 0, VCPROP_GENCMD_MSG_WORDS * sizeof(uint32_t));
@@ -108,8 +110,13 @@ vcpropGencmdBuild(uint32_t *buf, size_t capWords, const char *cmd)
 	buf[1] = RPIFREQ_CODE_REQUEST;
 	buf[2] = VCPROP_GENCMD_TAG;
 	buf[3] = VCPROP_GENCMD_VAL_BYTES;
-	buf[4] = (uint32_t)textLen;
-	memcpy(&buf[RPIFREQ_HDR_WORDS], cmd, textLen);
+	/*
+	 * The request is a 0 word, then the text: with the text at word 0
+	 * the Pi 3 B firmware answers "Command not registered" [M].
+	 */
+	buf[4] = (uint32_t)(VCPROP_GENCMD_STATUS_BYTES + textLen);
+	buf[RPIFREQ_HDR_WORDS] = 0;
+	memcpy(&buf[RPIFREQ_HDR_WORDS + 1], cmd, textLen);
 	return (VCPROP_GENCMD_MSG_WORDS * sizeof(uint32_t));
 }
 
@@ -119,7 +126,7 @@ vcpropGencmdDecode(const uint32_t *buf, size_t capWords,
 {
 	const uint32_t minBytes = (RPIFREQ_HDR_WORDS + 1) * sizeof(uint32_t);
 	const char *text;
-	uint32_t avail, len;
+	uint32_t avail;
 	const char *nul;
 
 	if (capWords < RPIFREQ_HDR_WORDS + 1 ||
@@ -134,11 +141,12 @@ vcpropGencmdDecode(const uint32_t *buf, size_t capWords,
 		return (EPROTO);
 	memset(rp, 0, sizeof(*rp));
 	rp->status = buf[RPIFREQ_HDR_WORDS];
+	/*
+	 * The text runs to its NUL within the value buffer.  The length
+	 * word is not used: the Pi 3 B firmware answers 4, the status word
+	 * alone, with the text after it [M].
+	 */
 	avail = buf[3] - VCPROP_GENCMD_STATUS_BYTES;
-	len = buf[4] & VCPROP_GENCMD_LEN_MASK;
-	if (len != 0 && len < buf[3])
-		avail = len > VCPROP_GENCMD_STATUS_BYTES ?
-		    len - VCPROP_GENCMD_STATUS_BYTES : 0;
 	text = (const char *)&buf[RPIFREQ_HDR_WORDS + 1];
 	nul = memchr(text, '\0', avail);
 	if (nul != NULL)
