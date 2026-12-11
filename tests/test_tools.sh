@@ -147,6 +147,78 @@
 #                                              p4_both_bits, p4_no_valid_bit
 #   cycles fail                                p4_cycles_fail
 #
+# tools/lib-operator.sh (through the three bench scripts)
+#   askReading: list, stdin, end of input,
+#     not a number                             ck_pass, ck_no_reading
+#   relErrPct (ok, EXPECTED 0 -> na), absDiff   ck_pass, pw_frequency_off,
+#                                              pw_pwm_freq_unreadable
+#   stepDone pass / fail, stepMust stops        ck_pass, ck_kenv_fails
+#   readingStep: in tolerance, at the boundary,
+#     outside                                  ck_tolerance_boundary,
+#                                              ck_counter_off
+#   planLine, planEnd                          ck_dry_run, ax_dry_run, pw_dry_run
+#
+# tools/clk-pin.sh
+#   usage, dry run, owner, root                ck_usage, ck_dry_run,
+#                                              ck_needs_owner_and_root
+#   kenv fails / prior value restored          ck_kenv_fails,
+#                                              ck_prior_kenv_restored
+#   load fails                                 ck_load_fails
+#   GP0 enabled at start (exit 3)              ck_refused_when_enabled
+#   pin unreadable / already alt0 / write
+#     refused (exit 3) / readback wrong        ck_pin_unreadable,
+#                                              ck_pin_already_alt0,
+#                                              ck_pin_refused,
+#                                              ck_pin_readback_wrong
+#   configuration fails (pin restored by the
+#     hook) / enable readback wrong            ck_config_fails_pin_restored,
+#                                              ck_enable_readback_wrong
+#   counter off, boundary, no reading          ck_counter_off,
+#                                              ck_tolerance_boundary,
+#                                              ck_no_reading
+#   GP0 busy after stop, not as found,
+#     unload fails, reload fails               ck_stop_busy, ck_not_as_found,
+#                                              ck_unload_fails, ck_reload_fails
+#
+# tools/auxspi-loop.sh
+#   usage, root, dry run                       ax_usage_and_root, ax_dry_run
+#   pin not alt4 / unreadable (exit 3)         ax_pin_not_alt4,
+#                                              ax_pin_unreadable
+#   rpiauxspi / spigen load fails, spigen
+#     already loaded                           ax_load_fails,
+#                                              ax_spigen_load_fails,
+#                                              ax_spigen_already_loaded
+#   no spigen node                             ax_no_device
+#   echo equal, 0x-prefixed output, mismatch,
+#     spi(8) fails                             ax_pass,
+#                                              ax_spi_output_with_0x_prefix,
+#                                              ax_echo_mismatch_in_one_mode,
+#                                              ax_spi_fails
+#   uart state changes in the cycles, cycle
+#     unload fails                             ax_uart_state_changes_in_cycles,
+#                                              ax_cycle_unload_fails
+#
+# tools/pwm-check.sh
+#   usage, owner, root, dry run                pw_usage_owner_root, pw_dry_run
+#   node missing / disabled (exit 3) / no
+#     status property / overridden             pw_node_missing,
+#                                              pw_node_disabled,
+#                                              pw_no_status_property,
+#                                              pw_node_override
+#   module load fails, not attached (exit 3),
+#     mode not 0 at attach                     pw_module_load_fails,
+#                                              pw_not_attached,
+#                                              pw_mode_not_zero_at_attach
+#   set fails (mode hook), frequency off,
+#     duty off / boundary, no reading,
+#     pwm_freq unreadable                      pw_set_fails_mode_restored,
+#                                              pw_frequency_off,
+#                                              pw_duty_off_and_boundary,
+#                                              pw_no_reading,
+#                                              pw_pwm_freq_unreadable
+#   restore fails, unload fails, load order    pw_restore_fails,
+#                                              pw_unload_fails, pw_module_order
+#
 # Makefile install / uninstall (stub module Makefiles and kldxref)
 #   KMODDIR created before the module loop     mk_install_creates_kmoddir
 #   kldxref reruns while other .ko remain      mk_uninstall_keeps_hints_for_others

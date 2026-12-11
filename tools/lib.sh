@@ -252,3 +252,6 @@ cycleModule() {
 
 # shellcheck source=lib-stats.sh
 . "$rpisocLibDir/lib-stats.sh"
+
+# shellcheck source=lib-operator.sh
+. "$rpisocLibDir/lib-operator.sh"
