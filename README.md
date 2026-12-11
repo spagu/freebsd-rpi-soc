@@ -14,7 +14,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 
 ## State
 
-Six modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower` and `rpigio`. The first five build, install and run as described below; `rpigio` is new and its board status is in the [CHANGELOG](CHANGELOG.md). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
+Six modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower` and `rpigio`. The first five build, install and run as described below; `rpigio` attaches on the Pi 5 in check mode, and use mode is blocked by the board's direction word (see [docs/modules.md](docs/modules.md)). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
 
 Run on the Pi 5 (phases 0 to 3):
 

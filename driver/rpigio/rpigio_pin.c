@@ -65,7 +65,7 @@ rpigioPinGetCaps(device_t dev, uint32_t pin, uint32_t *caps)
 	return (0);
 }
 
-/* The direction as read at attach; it is never written. */
+/* The direction read at attach, for pins with a capability; never written. */
 int
 rpigioPinGetFlags(device_t dev, uint32_t pin, uint32_t *flags)
 {
@@ -73,8 +73,11 @@ rpigioPinGetFlags(device_t dev, uint32_t pin, uint32_t *flags)
 
 	if (pin >= RPIGIO_NPINS)
 		return (EINVAL);
-	*flags = rpigioPinCaps(pin) & ((sc->dir & (1u << pin)) != 0 ?
-	    GPIO_PIN_INPUT : GPIO_PIN_OUTPUT);
+	if (rpigioPinCaps(pin) == 0)
+		*flags = 0;
+	else
+		*flags = (sc->dir & (1u << pin)) != 0 ? GPIO_PIN_INPUT :
+		    GPIO_PIN_OUTPUT;
 	return (0);
 }
 
