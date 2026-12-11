@@ -5,7 +5,7 @@
 # FreeBSD sys/ tree for `make kcheck`; override with SYSDIR=.
 SYSDIR ?=	/usr/src/sys
 
-MODULES =	rpitemp rpifreq rpiwdog rpirng rpipower rpigio rpiclk
+MODULES =	rpitemp rpifreq rpiwdog rpirng rpipower rpigio rpiclk rpibscs
 
 # Install layout; DESTDIR is prepended to both (staging, packaging).
 KMODDIR ?=	/boot/modules

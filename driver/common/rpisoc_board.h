@@ -94,6 +94,21 @@ struct rpisocGpclkProfile {
 };
 
 /*
+ * The BSC/SPI slave block (rpibscs).  busBase is its bus address, the
+ * same on every board of the family; the module finds the physical
+ * address through the board's own device tree "ranges".  pin[] are the
+ * GPIO pins of the block in the order SDA/MOSI, SCL/SCLK, MISO, CE_N,
+ * all in alt3 when it is routed.  I2C mode uses the first two.  busBase
+ * 0: no such block on this board.
+ */
+#define	RPISOC_BSCS_NPINS	4
+
+struct rpisocBscsProfile {
+	uint32_t	busBase;
+	uint8_t		pin[RPISOC_BSCS_NPINS];
+};
+
+/*
  * A physical address of 0 means the block is not reached by address on
  * this board: the device tree attaches the tree's own driver instead.
  */
@@ -109,6 +124,7 @@ struct rpisocProfile {
 	struct rpisocDmaWindow	mboxDma;	/* buffers handed to it */
 	struct rpisocGioProfile	gio;		/* GIO bank 0 (rpigio) */
 	struct rpisocGpclkProfile gpclk;	/* GPCLK0-2 (rpiclk) */
+	struct rpisocBscsProfile bscs;		/* BSC/SPI slave (rpibscs) */
 	bool			mboxClientOn;	/* own client on by default */
 	uint32_t		powerIdMask;	/* firmware power devices, bit = id */
 };

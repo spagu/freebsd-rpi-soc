@@ -123,6 +123,7 @@ main(void)
 	/* Pi 5: no firmware power devices (rpipower does not support it). */
 	CHECK(p != NULL && p->powerIdMask == 0);
 	CHECK(p != NULL && p->gpclk.oscHz == 0);	/* rpiclk: not the Pi 5 */
+	CHECK(p != NULL && p->bscs.busBase == 0);	/* rpibscs: no block */
 	CHECK(rpisocProfileBySmbios(NULL) == NULL);
 	CHECK(rpisocProfileBySmbios("") == NULL);
 	CHECK(rpisocProfileBySmbios("Raspberry Pi 5 Model B Rev 1.0") == NULL);
@@ -141,6 +142,10 @@ main(void)
 	CHECK(p != NULL && p->gio.base == 0);	/* rpigio: Pi 5 only */
 	/* GPCLK: the 54 MHz oscillator only, PLLD per-clock not known [U]. */
 	CHECK(p != NULL && p->gpclk.oscHz == 54000000u && p->gpclk.plldHz == 0);
+	/* BSC slave: GPIO10/11 (SDA, SCL), 9 (MISO), 8 (CE_N), not 18..21. */
+	CHECK(p != NULL && p->bscs.busBase == 0x7e214000u);
+	CHECK(p != NULL && p->bscs.pin[0] == 10 && p->bscs.pin[1] == 11 &&
+	    p->bscs.pin[2] == 9 && p->bscs.pin[3] == 8);
 
 	p = rpisocProfileByFdt(matchName, "raspberrypi,model-zero-2-w");
 	CHECK(p != NULL && p->board == RPISOC_BOARD_ZERO2W);
@@ -151,6 +156,9 @@ main(void)
 	CHECK(p != NULL && p->gio.base == 0);
 	CHECK(p != NULL && p->gpclk.oscHz == 19200000u &&
 	    p->gpclk.plldHz == 500000000u);
+	CHECK(p != NULL && p->bscs.busBase == 0x7e214000u);
+	CHECK(p != NULL && p->bscs.pin[0] == 18 && p->bscs.pin[1] == 19 &&
+	    p->bscs.pin[2] == 20 && p->bscs.pin[3] == 21);
 
 	/* Pi 3 B: the Zero 2 W's BCM2837 sensor; id 9 measured, id 10 not. */
 	p = rpisocProfileByFdt(matchName, "raspberrypi,3-model-b");
@@ -165,6 +173,8 @@ main(void)
 	CHECK(p != NULL && p->gio.base == 0);
 	CHECK(p != NULL && p->gpclk.oscHz == 19200000u &&
 	    p->gpclk.plldHz == 500000000u);
+	CHECK(p != NULL && p->bscs.busBase == 0x7e214000u &&
+	    p->bscs.pin[0] == 18 && p->bscs.pin[3] == 21);
 
 	/* The SMBIOS name is not a device tree compatible string. */
 	CHECK(rpisocProfileByFdt(matchName, "Raspberry Pi 5 Model B") == NULL);

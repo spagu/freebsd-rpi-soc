@@ -51,6 +51,16 @@
 #define	RPISOC_GPCLK_OSC_2711	54000000u
 #define	RPISOC_GPCLK_PLLD_2835	500000000u
 
+/*
+ * BSC/SPI slave: bus address 0x7e214000 [R: BCM2835 ARM Peripherals,
+ * chapter 11].  BCM2835 family (Pi 3 B, Zero 2 W): alt3 of GPIO18 (SDA /
+ * MOSI), 19 (SCL / SCLK), 20 (MISO), 21 (CE_N) [R: same document, GPIO
+ * alternate function table].  BCM2711 (Pi 4): alt3 of GPIO10 (SDA / MOSI),
+ * 11 (SCL / SCLK), 9 (MISO), 8 (CE_N) [R: BCM2711 ARM Peripherals, GPIO
+ * alternate function table]; there GPIO18 to 21 are not routed to it.
+ */
+#define	RPISOC_BSCS_BUS		0x7e214000u
+
 static const struct rpisocProfile rpisocProfiles[] = {
 	{
 		.board = RPISOC_BOARD_PI5,
@@ -101,6 +111,10 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.slope = -487,
 			.offset = 410040,
 		},
+		.bscs = {
+			.busBase = RPISOC_BSCS_BUS,
+			.pin = { 10, 11, 9, 8 },
+		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
 		.gpclk = {
 			.oscHz = RPISOC_GPCLK_OSC_2711,
@@ -117,6 +131,10 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.codeMask = 0x3ff,
 			.slope = -538,
 			.offset = 412000,
+		},
+		.bscs = {
+			.busBase = RPISOC_BSCS_BUS,
+			.pin = { 18, 19, 20, 21 },
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR |
 		    RPISOC_POWER_IDS_UNNAMED,
@@ -144,6 +162,10 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.codeMask = 0x3ff,
 			.slope = -538,
 			.offset = 412000,
+		},
+		.bscs = {
+			.busBase = RPISOC_BSCS_BUS,
+			.pin = { 18, 19, 20, 21 },
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
 		.gpclk = {

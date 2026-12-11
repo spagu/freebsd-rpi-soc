@@ -15,6 +15,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 ## State
 
 Seven modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio` and `rpiclk`. The first five build, install and run as described below; `rpigio` runs on the Pi 5 in check and use mode, and `rpiclk` has host tests only, not yet loaded on a board (see [docs/modules.md](docs/modules.md)). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
+Seven modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio` and `rpibscs`. `rpibscs` (BSC/SPI slave as an I2C peripheral, Pi 3 B, Zero 2 W and Pi 4) has host tests at 100% and passes `make kcheck`, but has not been built as a module or run on a board yet (see [docs/modules.md](docs/modules.md)). The first five build, install and run as described below; `rpigio` runs on the Pi 5 in check and use mode (see [docs/modules.md](docs/modules.md)). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
 
 Run on the Pi 5 (phases 0 to 3):
 
@@ -48,6 +49,7 @@ The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its
 | `rpirng` | Pi 5 | a random(4) source |
 | `rpigio` | Pi 5 | gpio(4) for GIO bank 0: `WL_ON` (28) and `BT_ON` (29) as `/dev/gpiocN` outputs; BT_ON is switched to output on first use; stores only with `hw.rpigio.write=1` |
 | `rpiclk` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpiclk.0.gp0` to `gp2` `.{source,mash,rate,enable}`: the general-purpose clocks GPCLK0-2 for a header pin; read only unless `hw.rpiclk.allow_control=1`; maps only the six GP registers, beside `bcm2835_clkman`; pin functions are set with `dev.gpio.N.pin.P.function`; not loaded on a board yet |
+| `rpibscs` | Pi 4, Zero 2 W, Pi 3 B | `/dev/rpibscs0`: the board as an I2C slave (7-bit address, read = bytes the master wrote, write = bytes the master reads); off until `hw.rpibscs.enable=1`; never changes pin functions; not yet run on a board |
 | `rpipower` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W, `id9` on the Pi 4 and Pi 3 B |
 
 Each module has a manual page in `man/`.
