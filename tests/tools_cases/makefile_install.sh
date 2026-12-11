@@ -8,7 +8,7 @@ mkRepo() {
 	rm -rf "$repo" "$work/stage"
 	mkdir -p "$repo/man" "$repo/driver"
 	cp "$here/../Makefile" "$repo/Makefile"
-	for m in rpitemp rpifreq rpiwdog rpirng rpipower; do
+	for m in rpitemp rpifreq rpiwdog rpirng rpipower rpigio; do
 		: >"$repo/man/$m.4"
 		mkdir -p "$repo/driver/$m"
 		printf 'install:\n\t: >"$(DESTDIR)$(KMODDIR)/%s.ko"\n' "$m" \
@@ -33,7 +33,7 @@ case_mk_install_creates_kmoddir() {
 	mkRepo
 	runMake install
 	expectRc 0
-	expect "five modules installed" test "$(ls "$kmod" | grep -c '\.ko$')" -eq 5
+	expect "six modules installed" test "$(ls "$kmod" | grep -c '\.ko$')" -eq 6
 	expect "man pages installed" test -f "$stage/man4/rpipower.4"
 }
 

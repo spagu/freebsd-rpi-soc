@@ -116,6 +116,10 @@ main(void)
 	CHECK(p != NULL && p->mboxDma.cpuBase == 0 &&
 	    p->mboxDma.size == 0x40000000UL &&
 	    p->mboxDma.busBase == 0xc0000000u);
+	/* Pi 5: GIO bank 0, the first 0x20 bytes of the DTB's 0x40. */
+	CHECK(p != NULL && p->gio.base == 0x107d508500UL &&
+	    p->gio.bankSize == 0x20 && p->gio.dataOff == 0x04 &&
+	    p->gio.dirOff == 0x08);
 	/* Pi 5: no firmware power devices (rpipower does not support it). */
 	CHECK(p != NULL && p->powerIdMask == 0);
 	CHECK(rpisocProfileBySmbios(NULL) == NULL);
@@ -133,6 +137,7 @@ main(void)
 	CHECK(p != NULL && p->temp.validMask == ((1u << 16) | (1u << 10)));
 	CHECK(p != NULL && p->powerIdMask == 0x3ffu);
 	CHECK(p != NULL && p->mboxDma.size == 0);
+	CHECK(p != NULL && p->gio.base == 0);	/* rpigio: Pi 5 only */
 
 	p = rpisocProfileByFdt(matchName, "raspberrypi,model-zero-2-w");
 	CHECK(p != NULL && p->board == RPISOC_BOARD_ZERO2W);
@@ -140,6 +145,7 @@ main(void)
 	CHECK(p != NULL && p->temp.slope == -538 && p->temp.offset == 412000);
 	/* Ids 0..8 and the unnamed 9 and 10, which switch there [M]. */
 	CHECK(p != NULL && p->powerIdMask == 0x7ffu);
+	CHECK(p != NULL && p->gio.base == 0);
 
 	/* Pi 3 B: the Zero 2 W's BCM2837 sensor; id 9 measured, id 10 not. */
 	p = rpisocProfileByFdt(matchName, "raspberrypi,3-model-b");
@@ -151,6 +157,7 @@ main(void)
 	CHECK(p != NULL && p->temp.slope == -538 && p->temp.offset == 412000);
 	CHECK(p != NULL && p->powerIdMask == 0x3ffu);
 	CHECK(p != NULL && p->mboxDma.size == 0 && !p->mboxClientOn);
+	CHECK(p != NULL && p->gio.base == 0);
 
 	/* The SMBIOS name is not a device tree compatible string. */
 	CHECK(rpisocProfileByFdt(matchName, "Raspberry Pi 5 Model B") == NULL);

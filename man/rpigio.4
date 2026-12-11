@@ -1,0 +1,124 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 11, 2026
+.Dt RPIGIO 4
+.Os
+.Sh NAME
+.Nm rpigio
+.Nd Raspberry Pi 5 GIO bank 0 as a gpio(4) controller
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following lines in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpigio_load="YES"
+hw.rpigio.write="1"
+.Ed
+.Pp
+To load it by hand, in check mode:
+.Dl kldload rpigio
+.Pp
+or in use mode:
+.Dl kenv hw.rpigio.write=1 && kldload rpigio
+.Sh DESCRIPTION
+The
+.Nm
+driver owns bank 0 of the BCM2712 GIO block of the Raspberry Pi 5 and
+offers it as a
+.Xr gpio 4
+controller, so that other modules and
+.Xr gpioctl 8
+reach the two on-board lines in that bank through
+.Pa /dev/gpiocN :
+.Bl -column "Pin" "WL_ON" "Used for" -offset indent
+.It Em Pin Ta Em Name Ta Em Capability
+.It 20 Ta PWR_GPIO Ta input (power button), never written
+.It 28 Ta WL_ON Ta output
+.It 29 Ta BT_ON Ta output
+.El
+.Pp
+All other pins report no capabilities.
+The direction word is never written and a pin's direction cannot be
+changed.
+.Pp
+Booted through UEFI and ACPI, the kernel attaches nothing to this block.
+.Nm
+adds its own child of
+.Xr nexus 4
+with the 0x20 byte range at physical address 0x107d508500 and reserves it
+as long as it is attached.
+If another owner already holds the range, attach fails and says so.
+On any other board no device is added.
+.Pp
+The register layout is not public.
+The driver assumes a data word at offset 0x04 and a direction word at
+offset 0x08 with 1 meaning input, and no set or clear registers.
+Before any store it checks that the direction word shows pin 20 as an input
+and pins 28 and 29 as outputs.
+If it does not, the device attaches read-only: every store fails with
+.Er EIO
+and the words read are logged.
+.Pp
+Every store is a read, a store and a read-back of the data word under a
+spin mutex.
+If the pin does not read back as written, or an output other than the pin
+changed, both words are logged once and every later store fails with
+.Er EIO
+until the module is reloaded.
+Inputs are left out of the comparison, because the power button changes on
+its own.
+.Pp
+The driver does not switch WL_ON or BT_ON on its own, at attach or at
+detach.
+.Sh LOADER TUNABLES
+.Bl -tag -width "hw.rpigio.write"
+.It Va hw.rpigio.write
+Set to 1 to allow stores to pins 28 and 29 (use mode).
+The default 0 is check mode: the layout is read and logged and nothing is
+written; every store fails with
+.Er EIO .
+.El
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "dev.rpigio.0.state"
+.It Va hw.rpigio.write
+(read-only) The tunable above.
+.It Va dev.rpigio.0.state
+(read-only string) One of
+.Dq attached ,
+.Dq "check mode" ,
+.Dq read-only
+or
+.Dq failed ,
+with the data and direction words read at attach, or the words before and
+after the store that failed.
+.El
+.Sh SEE ALSO
+.Xr gpio 4 ,
+.Xr gpiobus 4 ,
+.Xr loader.conf 5 ,
+.Xr gpioctl 8 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The data and direction word offsets and the direction polarity are not
+documented; the layout check above is the only guard.
+The VideoCore firmware may write the same bank; whether it does is not
+known.
+The
+.Pa /dev/gpiocN
+unit depends on the other gpio controllers present; look it up with
+.Dq gpioctl -l -f
+or
+.Dq devinfo .

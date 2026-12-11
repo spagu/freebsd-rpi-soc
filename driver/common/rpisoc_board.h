@@ -68,6 +68,20 @@ struct rpisocDmaWindow {
 };
 
 /*
+ * The GPIO (GIO) bank the rpigio module owns: bank 0 is `bankSize` bytes
+ * at physical `base`; the data word is at `dataOff` and the direction
+ * word (1 = input) at `dirOff`, both inside the bank.  The layout is not
+ * public and rpigio checks it before any write.  base 0: no such bank
+ * on this board.
+ */
+struct rpisocGioProfile {
+	uint64_t	base;
+	uint32_t	bankSize;
+	uint32_t	dataOff;
+	uint32_t	dirOff;
+};
+
+/*
  * A physical address of 0 means the block is not reached by address on
  * this board: the device tree attaches the tree's own driver instead.
  */
@@ -81,6 +95,7 @@ struct rpisocProfile {
 	uint64_t		rngBase;	/* RNG200 block */
 	uint64_t		mboxBase;	/* VideoCore mailbox */
 	struct rpisocDmaWindow	mboxDma;	/* buffers handed to it */
+	struct rpisocGioProfile	gio;		/* GIO bank 0 (rpigio) */
 	bool			mboxClientOn;	/* own client on by default */
 	uint32_t		powerIdMask;	/* firmware power devices, bit = id */
 };
