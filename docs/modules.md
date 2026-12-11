@@ -241,12 +241,13 @@ Owns bank 0 of the Pi 5's BCM2712 GIO block and offers it as gpio(4), so other m
 | `hw.rpigio.write` | loader tunable, read only: 1 allows stores to pins 28 and 29 |
 | `dev.gpio.N.state` (N: the controller's unit) | attached, check mode, read-only or failed, with the words read |
 
-Measured on the Pi 5 in check mode **[M]**: the module builds with `-Werror` and no warning, attaches (`gpiobus0`, `gpioc0` with pins 0 to 31), and 20 of 20 load and unload cycles leave `/dev/gpioc0` present each time. `gpioctl -l` lists `20 PWR_GPIO<IN>` and `28 WL_ON<OUT>` (both from the direction word); a store to pin 29 fails with `EIO`, 1 of 1. The network stayed up.
+Measured on the Pi 5 **[M]**: the module builds with `-Werror` and no warning and attaches (`gpiobus0`, `gpioc0` with pins 0 to 31).
 
-- The direction word read `0xefffffff`: bit 28 clear, every other bit set. That fits 1 = input for pins 20 (power button) and 28 (WL_ON, data bit set, the Wi-Fi powered) **[M]**, but shows pin 29 (BT_ON) as an input as well, data bit 0 **[M]**. The layout check wants it as an output, so the device attaches read-only and use mode is not reached. [U] Whether the firmware or a later step turns BT_ON into an output, or whether the word means something else for pin 29. Check: read the word after Bluetooth is enabled in the firmware configuration; driving it would need a write to the direction word, which this module never does.
-- Data word at attach `0x90108002` and `0xd0108002` in two loads: bit 30, an input, changed on its own, as the comparison assumes **[M]**.
-- Not run: use mode, the `BT_ON` cycles and any store to `WL_ON` (Wi-Fi is the board's only link).
-
+- Check mode: the direction word reads `0xefffffff`, so only bit 28 is clear: pin 20 (power button) and pin 29 (BT_ON) are inputs and pin 28 (WL_ON, data bit set, Wi-Fi powered) an output. `gpioctl -l` lists `20 PWR_GPIO<IN>`, `28 WL_ON<OUT>`, `29 BT_ON<IN>`. Bit 30, an input, changed between loads on its own.
+- Use mode: `gpioctl -c 29 OUT` switched BT_ON, direction word `0xefffffff` to `0xcfffffff` (only bit 29 changed), data bit 29 stayed 0. The word stays `0xcfffffff` across unload and reload, as the module does not put it back. 10 of 10 cycles of `29 0`, read 0, `29 1`, read 1; one toggle each way; the level was left at 0 (radio off). `-c 29 IN` and `-c 20 OUT` fail with `EINVAL`, a store to pin 5 with `EINVAL`. 20 of 20 load and unload cycles in use mode with `/dev/gpioc0` present each time. The network stayed up; no store reached pin 28.
+- A store to pin 29 in check mode fails with `EIO` **[M]**.
+- [U] Whether the BT_ON line actually reaches the Bluetooth radio (only the register read-back was observed, not the radio), whether the firmware ever writes this bank, and the meaning of the other direction bits.
+- Not run: any store to `WL_ON`, since Wi-Fi is the board's only link.
 ## Why rpiwdog and rpirng carry their own register code
 
 The tree already has drivers for both kinds of block: `bcmwd` (`bcm2835_wdog.c`) and `bcmrng` (`bcm2835_rng.c`). Both are linked into GENERIC **[R]** (`sys/conf/files.arm64`). They attach only from a device tree, and their functions are static, so on the ACPI-booted Pi 5 nothing attaches **[M]**. A loadable module cannot reuse that code without a change in the tree. The tree change that would let these modules become attachments is in the backlog: export the register code behind a small interface and add an attachment that does not need a device tree.
