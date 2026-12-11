@@ -62,6 +62,18 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.size = 0x40000000UL,
 			.busBase = 0xc0000000u,
 		},
+		/*
+		 * GIO bank 0: DTB /soc/gpio@7d508500, reg size 0x40, bank
+		 * widths 32 and 4, so bank 0 is the first 0x20 bytes [R].
+		 * The data and direction word offsets are not public [U];
+		 * rpigio checks them before it writes.
+		 */
+		.gio = {
+			.base = 0x107d508500UL,
+			.bankSize = 0x20,
+			.dataOff = 0x04,
+			.dirOff = 0x08,
+		},
 		/* No firmware device attaches here; the client is the route. */
 		.mboxClientOn = true,
 	},

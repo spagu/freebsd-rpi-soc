@@ -1,0 +1,192 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 11, 2026
+.Dt RPIGIO 4
+.Os
+.Sh NAME
+.Nm rpigio
+.Nd Raspberry Pi 5 GIO bank 0 as a gpio controller
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpigio_load="YES"
+.Ed
+.Pp
+To load it by hand:
+.Dl kldload rpigio
+.Sh DESCRIPTION
+The
+.Nm
+driver owns bank 0 of the GIO block of the Raspberry Pi 5 (BCM2712) and
+offers it as a
+.Xr gpio 4
+controller, so that other software drives the on-board lines
+.Dv WL_ON
+(pin 28) and
+.Dv BT_ON
+(pin 29) through
+.Xr gpiobus 4
+and
+.Xr gpioc 4
+instead of mapping the bank itself.
+.Pp
+The Pi 5 starts through UEFI and ACPI, which do not list this block, so
+FreeBSD attaches nothing to it.
+The module adds a device named
+.Li gpio
+to
+.Pa nexus0
+with the bank's memory range and reserves that range for as long as it is
+attached: a second owner of the range fails to attach.
+.Pp
+The pins:
+.Bl -column "Pin" "Name" "Capability" -offset indent
+.It Sy Pin Ta Sy Name Ta Sy Capability
+.It 20 Ta Dv PWR_GPIO Ta input only (the power button)
+.It 28 Ta Dv WL_ON Ta output if the direction word shows it so
+.It 29 Ta Dv BT_ON Ta output if the direction word shows it so
+.It others Ta Li gio Ns Ar N Ta none; readable, never written
+.El
+.Pp
+The pin count is 32, the width of bank 0.
+Only pins 28 and 29 can be set or toggled, and only if the direction word
+read at attach showed the pin as an output.
+A pin of the two that was an input then has the input capability only,
+reads as an input, and setting or toggling it fails with
+.Er EIO
+without any write and without stopping later stores of the other pin.
+The direction word is never written, and no other pin is touched.
+On the Pi 5 under UEFI
+.Dv BT_ON
+comes up as an input, so the driver cannot drive it unless something else
+made it an output first.
+Software that needs
+.Dv BT_ON
+(the Bluetooth power control) must check the pin's flags with
+.Xr gpioctl 8
+and cope with
+.Er EIO .
+Setting the flags of a pin succeeds only for its own capability and
+writes nothing.
+.Pp
+Every store is a read, a store and a read back under a spin mutex.
+If the store did not take, or an output other than the pin moved, the
+driver logs both words and that store and every later one fail with
+.Er EIO
+until the module is reloaded.
+Input bits are left out of the comparison: the power button changes on its
+own.
+.Pp
+The register layout is not public.
+The driver assumes one data word at offset 0x04 and one direction word at
+offset 0x08 of the bank, 1 meaning input, and no set or clear registers.
+Before any write it checks that the direction word shows pin 20 as an input
+and pin 28 as an output (Wi-Fi works, so
+.Dv WL_ON
+is driven); pin 29 may be either.
+If it does not, the device still attaches, but read-only: reads work, every
+store fails with
+.Er EIO ,
+the reason is in the kernel log and in
+.Va dev.gpio.N.state .
+.Pp
+Unloading the module leaves the pins as they are: it switches neither
+.Dv WL_ON
+nor
+.Dv BT_ON .
+.Ss The gpioc unit
+.Xr gpioc 4
+assigns the
+.Pa /dev/gpiocN
+unit, and the number depends on which other gpio controllers attached
+before this one.
+On the Pi 5 under UEFI no other controller attaches and the unit is
+.Pa /dev/gpioc0 .
+To find it:
+.Bd -literal -offset indent
+sysctl dev.gpioc | grep '%parent'
+gpioctl -f /dev/gpioc0 -l
+.Ed
+.Pp
+The driver is named
+.Li gpio
+because
+.Xr gpiobus 4
+attaches only under that name.
+Find the
+.Li gpio
+unit N with
+.Ql sysctl dev.gpio | grep '%desc'
+(the description is
+.Dq Raspberry Pi 5 GIO bank 0 ) ;
+the
+.Xr gpioc 4
+whose
+.Va dev.gpioc.M.%parent
+is the
+.Li gpiobus
+under it is the one.
+.Xr gpioctl 8
+lists the pins with their names, so
+.Dv WL_ON
+and
+.Dv BT_ON
+identify it.
+Scripts should look the unit up this way, not assume a number.
+.Sh HARDWARE
+The
+.Nm
+driver is meant for the Raspberry Pi 5 Model B, recognised by its SMBIOS
+product string.
+On any other board no device is added and nothing attaches.
+.Sh LOADER TUNABLES
+The module has no loader tunables.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "dev.gpio.N.state"
+.It Va dev.gpio.N.state
+(read-only, string)
+.Dq attached: data 0x... dir 0x...
+with the two words read at attach;
+.Dq read-only, layout not as expected: data 0x... dir 0x...
+when the layout check failed; or
+.Dq failed: before 0x... after 0x...
+with the data word around the store that failed.
+.El
+.Sh SEE ALSO
+.Xr gpio 4 ,
+.Xr gpiobus 4 ,
+.Xr gpioc 4 ,
+.Xr rpiwdog 4 ,
+.Xr loader.conf 5 ,
+.Xr gpioctl 8 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The bank's address comes from the device tree the Pi 5's firmware leaves on
+the boot partition, node
+.Dq brcm,brcmstb-gpio .
+No vendor document describes its registers, and the layout above is an
+assumption that the driver checks but cannot confirm.
+The VideoCore firmware may also write this bank; whether it does is not
+known.
+On a Pi 5 the module loaded and unloaded 20 of 20 times; stores have not been tried yet.
+.Pp
+The device is a
+.Li gpio
+device, so software that treats any attached
+.Li gpio
+device as a conflict sees this one.

@@ -13,11 +13,12 @@ Marks as in [background.md](background.md): **[M]** measured on a board, **[R]**
 | `driver/rpiwdog/` | watchdog, Pi 5 |
 | `driver/rpirng/` | hardware RNG, Pi 5 |
 | `driver/rpipower/` | power domains, Pi 4 and Zero 2 W |
+| `driver/rpigio/` | GIO bank 0 as gpio(4) (WL_ON, BT_ON), Pi 5 |
 | `man/` | a section 4 manual page per module |
 | `tools/` | on-board test scripts, one per phase of the [plan](plan.md); `vcprop`, a read-only firmware property probe |
 | `tests/` | host tests of every kernel-independent file and of the `tools/` scripts |
 
-Each module compiles the two common files into itself. Kernel-independent code sits in its own files (`*_conv`, `*_hw`, `*_prop`, `*_levels`, `*_mbox_hw`, `*_dom`) that build on any host; the kernel files only glue them to newbus, sysctl, cpufreq(4), watchdog(9), random(4) and the firmware driver.
+Each module compiles the two common files into itself. Kernel-independent code sits in its own files (`*_conv`, `*_hw`, `*_prop`, `*_levels`, `*_mbox_hw`, `*_dom`, `*_rule`) that build on any host; the kernel files only glue them to newbus, sysctl, cpufreq(4), watchdog(9), random(4) and the firmware driver.
 
 ## Board profiles
 
@@ -47,11 +48,13 @@ Pi 5 block addresses **[M]**, read with `dtc -I dtb` from the device tree the Pi
 | RNG200 | `0x107d208000` **[M]** | `rpirng` |
 | AVS monitor (temperature) | `0x107d542000` **[M]** | `rpitemp` |
 | VideoCore mailbox | `0x107c013880` **[M]** | `rpifreq` (own client only) |
+| GIO bank 0 (first 0x20 of 0x40) | `0x107d508500` **[M]** | `rpigio` |
 
 From the same device tree **[M]**:
 
 - PM node `/soc/watchdog@7d200000`, compatible `brcm,bcm2712-pm` only, `reg` of `0x308` bytes at `0x107d200000`.
 - RNG node `rng@7d208000`, compatible `brcm,bcm2711-rng200`, `reg` of `0x28` bytes at `0x107d208000`.
+- GIO node `gpio@7d508500`, compatible `brcm,brcmstb-gpio`, `reg` size `0x40`, bank widths 32 and 4, `brcm,gpio-direct`.
 - Mailbox node `mailbox@7c013880`, compatible `brcm,bcm2835-mbox`, at `0x107c013880`.
 - `soc` `dma-ranges`: bus `0xc0000000` is CPU address 0, 1 GiB long. The firmware node has an empty `dma-ranges`.
 - `cpu-thermal` coefficients −550 and 450000, equal to the profile.
@@ -189,6 +192,28 @@ Measured on the Pi 4 **[M]**:
 
 [U] Whether the Pi 4 firmware switches ids 0, 1 and 3 (SD card, the console UART, USB). Not tried, as switching them off cuts the board off.
 - A tag the firmware does not know reaches the module as `EIO`: on the Zero 2 W `vcprop unknown` got `EIO` 3 of 3, and the kernel logged `mbox response error`, so the firmware fails the whole reply code, not only the tag's response bit **[M]**. Either way `bcm2835_mbox_err()` returns `EIO` **[R]**. The same on the Pi 4, exit 3 with `mbox response error`, the mailbox answering after it **[M]**. Not run on the Pi 5 **[U]**.
+
+## rpigio
+
+Owns bank 0 of the Pi 5's GIO block and offers it as gpio(4), so that other projects drive `WL_ON` (pin 28) and, where the hardware allows, `BT_ON` (pin 29) through `gpiobus` and `/dev/gpiocN` instead of each mapping the bank (a read-modify-write of one data word, so two mappers exclude each other). Written and host-tested; loaded on a Pi 5, read-only run only; no store has been tried yet **[U]**.
+
+- Facts: the firmware's device tree has `/soc/gpio@7d508500`, `brcm,brcmstb-gpio`, `reg` size `0x40`, bank widths 32 and 4, and line names 20 `PWR_GPIO` (the `gpio-keys` power button), 28 `WL_ON`, 29 `BT_ON` **[M: dtc on the board, as for the other Pi 5 blocks]**. Bank 0 is the first 0x20 bytes, `0x107d508500` under ACPI. The profile's `gio` field holds base, bank size and the two word offsets. ACPI declares nothing at that address, and 15.1 GENERIC attaches no driver to it **[M]**.
+- Attachment **[R]**: `identify` adds a child of `nexus0` and sets its memory range with `bus_set_resource()` (`arm64/arm64/nexus.c`: `nexus_add_child`, and `nexus_alloc_resource` takes the default range from that list for a direct child). `attach` takes it with `bus_alloc_resource_any(RF_ACTIVE)`, keeps it until detach (a second owner of the range fails), then `gpiobus_add_bus()` and `bus_attach_children()`. The driver and child are named `gpio` (the module is `rpigio`): `gpiobus` registers only under the `gpio` devclass (`EARLY_DRIVER_MODULE(gpiobus, gpio, ...)`, `dev/gpio/gpiobus.c`) and `gpioc` under `gpiobus`, so any other name gets neither **[R]**; with the name `rpigio` the first board run added `gpiobus0` that never attached and no `/dev/gpioc*` appeared **[M]**. The module depends on `gpiobus`. On any board whose profile has no `gio` base, `identify` adds nothing and `probe` answers `ENXIO`.
+- Measured on the Pi 5 **[M]** (Wi-Fi associated through `cywfm` with `hw.cywfm.pi5_wl_on=0`, `rp1fan` running): the module builds with `-Werror` (`gpiobusvar.h` needs `opt_platform.h` in `SRCS`), `nm -u` lists kernel symbols only; it loads, reserves `0x107d508500` to `0x107d50851f`, and 20 of 20 unload and load cycles leave Wi-Fi and `rp1fan` unchanged. At attach `data` was `0x90108002` and `dir` `0xefffffff`. With the driver named `gpio` and the layout rule below, a second run: the device attaches as `gpio0` in state `attached`, `gpiobus0` and `gpioc0` (pins 0-31) under it, `/dev/gpioc0`; `gpioctl -l` lists `PWR_GPIO<IN>` 1, `WL_ON<OUT>` 1, `BT_ON<IN>` 0 and `gioN<IN>` for the rest; `gpioctl -c 29 OUT` is refused (`EINVAL`); 20 of 20 unload and load cycles end `attached`, Wi-Fi associated and `rp1fan` unchanged after.
+- Pins, from the direction word read at attach: 28 (`WL_ON`) and 29 (`BT_ON`) are settable only if the word shows them as outputs; a pin of the two that was an input has the input capability only and reads as an input, and a set or toggle answers `EIO` without a write and without latching the failure state. 20 `PWR_GPIO` is input only (the power button's level can be read, nothing drives it); other pins have no capability. `gpio_pin_getname` gives `WL_ON`, `BT_ON`, `PWR_GPIO`, otherwise `gioN`, so `gpioctl -l` shows them. Pin count 32. The direction word is never written, and setting flags succeeds only for a pin's own capability and writes nothing.
+- **BT_ON is an input on the Pi 5 at boot under UEFI [M]**: with the assumed layout `dir` bit 29 was set (input) and `data` bit 29 read 0. `rpigio` does not write the direction word, so it cannot drive `BT_ON` unless something else made it an output first. A consumer that needs `BT_ON` (the Bluetooth power control in freebsd-rpi-bt) has to check the pin's flags and handle `EIO`; changing the direction would be a separate decision, not made here.
+- Checked store: read, store, read back under a spin mutex. A store that did not take, or one after which another output bit differs, logs both words, sets `dev.gpio.N.state` to `failed: before .. after ..` and fails this and every later store with `EIO`. Input bits are excluded. The decision is `rpigioWriteOk()` (`rpigio_rule.c`). The store path has not run on a board **[U]**.
+- Layout, partly supported: data word at `+0x04`, direction word at `+0x08`, 1 = input, no set or clear registers. Not in any source the project may use. The board's reading fits it: `dir` `0xefffffff` makes `WL_ON` the only output and `data` bit 28 read 1 while Wi-Fi was powered, bit 20 (`PWR_GPIO`, an input) read 1, and bit 30, an input, moved on its own between cycles **[M]**. That the data word is where a store lands is still **[U]**. Before any write, `rpigioLayoutOk()` requires the direction word to show pin 20 as input and pin 28 as output (`BT_ON` may be either). If it does not, the device attaches read-only: stores fail with `EIO`, dmesg says so, and the state sysctl reads `read-only, layout not as expected: ...`. Check for the store path: with the owner present, `gpioctl -f /dev/gpiocN 28 1` while Wi-Fi is up, then read back; the state must stay `attached`.
+- Whether the VideoCore firmware writes this bank is unknown **[U]**. Check: read `data` repeatedly (`gpioctl -f /dev/gpiocN 28`) over a boot and a Wi-Fi power cycle with no store from the module and watch bits 28 and 29.
+- Unload: `gpiobus_detach_bus()`, mutex destroyed, memory range released, child deleted. The pins keep the level they had; nothing is switched at load or unload.
+- The `/dev/gpiocN` unit is assigned by gpioc and depends on the other gpio controllers present: on the Pi 5 under UEFI no other gpio controller attaches, and it was `gpioc0` (under `gpio0`) **[M]**; where others attach it can differ **[U]**. To find it: find the `gpio` unit N with `sysctl dev.gpio | grep %desc` (description `Raspberry Pi 5 GIO bank 0`), then the `dev.gpioc.M` whose `%parent` is the gpiobus under it, and confirm with `gpioctl -f /dev/gpiocM -l`.
+- The device is a `gpio` device, so software that treats any attached `gpio` device as a conflict sees it.
+
+| Sysctl | Meaning |
+| --- | --- |
+| `dev.gpio.N.state` | `attached: data 0x.. dir 0x..` (words at attach), `read-only, layout not as expected: data .. dir ..`, or `failed: before .. after ..` |
+
+Host tests: `tests/test_gio.c` (layout including the measured `dir`, word, write check, per-pin capabilities, names, state text), 100% of lines and branches of `rpigio_rule.c`.
 
 ## vcprop
 
