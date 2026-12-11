@@ -72,7 +72,7 @@ make vcprop      # tools/vcprop: read-only firmware property probe through /dev/
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
 
-Bench scripts for the owner at the board, written and host-tested but not run on a board yet: `tools/clk-pin.sh` (`rpiclk` against a frequency counter), `tools/auxspi-loop.sh` (`rpiauxspi` loop-back), `tools/pwm-check.sh` (stock `bcm283x_pwm`). Each takes `-n` to print its commands; see [docs/modules.md](docs/modules.md#on-board-test-scripts).
+Bench scripts for the owner at the board, written and host-tested but not run on a board yet: `tools/clk-pin.sh` (`rpiclk` against a frequency counter), `tools/auxspi-loop.sh` (`rpiauxspi` loop-back), `tools/pwm-check.sh` (stock `bcm283x_pwm`), `tools/rtc-check.sh` (Pi 5 RTC through `efirtc` and the power button), `tools/nvme-check.sh` (Pi 5 NVMe on a PCIe HAT, read only). Each takes `-n` to print its commands; see [docs/modules.md](docs/modules.md#on-board-test-scripts).
 
 To build and install one module, for example `rpitemp`, on FreeBSD 15.1 with kernel sources in `/usr/src/sys`:
 
