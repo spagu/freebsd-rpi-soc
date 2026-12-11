@@ -149,7 +149,7 @@ rpiclkSysctlWrite(struct rpiclkUnitSc *u, enum rpiclkField field,
 	struct rpiclkSoftc *sc = u->sc;
 	int error;
 
-	error = rpiclkCheckControl(rpiclkAllowControl);
+	error = rpiclkCheckControl(rpiclkAllowControl, &u->found);
 	if (error != 0)
 		return (error);
 	sx_xlock(&sc->lock);
@@ -250,7 +250,7 @@ rpiclkSysctlAddUnit(struct rpiclkSoftc *sc, struct sysctl_oid_list *list,
 		    false, "Integer part of the divisor");
 	if (error == 0)
 		error = rpiclkSysctlAddNumber(sc, ul, u, "divf", F_DIVF,
-		    false, "Fractional part of the divisor, 1/1024");
+		    false, "Fractional part of the divisor, 1/4096");
 	if (error == 0)
 		error = rpiclkSysctlAddNumber(sc, ul, u, "busy", F_BUSY,
 		    false, "1 while the clock generator runs");

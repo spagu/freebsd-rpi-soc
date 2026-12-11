@@ -48,7 +48,7 @@ for example GPIO4, alternate function 0, for GPCLK0.
 Which pin carries which clock is in the Broadcom peripherals documents.
 .Pp
 Every unit has a source, a MASH stage count and a divisor, DIVI and DIVF in
-1/1024.
+1/4096.
 The source may be the oscillator
 .Dq osc
 or, on the Zero 2 W and the Pi 3 B only,
@@ -74,6 +74,10 @@ Changing anything needs
 .Va hw.rpiclk.allow_control
 set to 1.
 By default the module is read only.
+A unit that was running when the module attached belongs to the board:
+the firmware starts clocks other parts need (on the Pi 3 B GP1 at 25 MHz
+and GP2 at 32768 Hz), and writes to such a unit fail with
+.Er EBUSY .
 Unloading the module puts back every unit the module changed to what attach
 found, so a clock the module enabled is disabled again; a unit it did not
 change is never written.
@@ -148,6 +152,8 @@ Writes fail with
 unless
 .Va hw.rpiclk.allow_control
 is 1,
+.Er EBUSY
+for a unit that was running at attach,
 .Er EINVAL
 for a source not offered, an unknown source rate, a MASH count above 3, a
 DIVI below the MASH minimum or a rate of 0, and

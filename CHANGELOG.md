@@ -37,6 +37,7 @@ All notable changes to this project will be documented in this file.
 - [patches/](patches/README.md): FreeBSD tree patches that put the `bcmwd` and `bcmrng` register code behind small interfaces, with an attachment that needs no device tree (0001, 0002), plus a `brcm,bcm2712-pm` match kept apart (0003, partly checked, not to be sent). Applied and built on 15.1, not run yet.
 
 ### Fixed
+- `rpiclk`: DIVF counts 1/4096, not 1/1024: the Pi 3 B firmware's GP2 setting (DIVI 585, DIVF 3840, exactly 32768 Hz) only fits 1/4096. A unit running when the module attaches (the Pi 3 B firmware runs GP1 at 25 MHz and GP2 at 32768 Hz) now refuses writes with `EBUSY`, so the module cannot stop a clock the board needs.
 - `rpiclk`: `SYSCTL_ADD_PROC` with flags chosen at run time failed the 15.1 compile-time flag check (`static assertion expression is not an integral constant expression`); one call per case. `rpibscs`: `SRCS` lacked `device_if.h`, `bus_if.h` and `ofw_bus_if.h`. Both found by the first build on a board.
 - `make install DESTDIR=...` creates `$(DESTDIR)$(KMODDIR)` first; it failed with `No such file or directory` on a staging tree. Measured on all three boards.
 - `make uninstall` no longer leaves a stale `linker.hints`: it reruns `kldxref` (override with `KLDXREF=`) on the directory while other `.ko` files remain, and deletes the file only when none is left. Without `kldxref` on `PATH` (a Linux host) it skips quietly. Host tests in `tests/tools_cases/makefile_install.sh`; the real `bsd.kmod.mk` install is checked on a board only.
@@ -65,6 +66,7 @@ All notable changes to this project will be documented in this file.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
 ### Tested
+- Pi 3 B, `rpiclk`: read-only load, `EPERM` without the tunable; with it, GP0 set to 1 MHz on the oscillator, started and stopped (BUSY follows), `ERANGE` for MASH above 25 MHz, `EBUSY` on GP1 and GP2, unload restores GP0, 20 of 20 load cycles, Wi-Fi up.
 - Pi 3 B, merged main (build only, nothing loaded): all nine modules build against 15.1-RELEASE-p7 GENERIC with `-Werror`, and `nm -u` of `rpiclk`, `rpibscs` and `rpiauxspi` finds no symbol missing from the kernel. `vcprop` read tags: serial equal to U-Boot's, MAC equal to the wired interface's, revision `0xa02082`, customer OTP eight zero rows.
 - Pi 4, `vcprop` read tags: serial equal to the board's, MAC equal to `genet0`'s, revision `0xd03114`, customer OTP eight zero rows.
 - Pi 4 mailbox with `powerd`: `vcprop` reads next to clock changes did not stall it: 24 933 reads with `powerd` running, 26 184 while `dev.cpu.0.freq` switched 600/1500 MHz every 0.5 s (448 sets read back equal), 612 at 1/s with `powerd` moving the clock under load; 0 errors, no slow call. The stalls seen so far followed id 10 off or another project's VideoCore test.

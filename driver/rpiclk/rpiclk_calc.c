@@ -127,14 +127,14 @@ rpiclkMinDivi(uint32_t mash)
 uint32_t
 rpiclkAvgHz(uint32_t srcHz, const struct rpiclkCfg *cfg)
 {
-	uint64_t div1024;
+	uint64_t divFrac;
 
 	if (cfg->divi == 0)
 		return (0);
 	if (cfg->mash == 0)
 		return (srcHz / cfg->divi);
-	div1024 = ((uint64_t)cfg->divi << 10) + cfg->divf;
-	return ((uint32_t)(((uint64_t)srcHz << 10) / div1024));
+	divFrac = ((uint64_t)cfg->divi << RPICLK_DIVF_SHIFT) + cfg->divf;
+	return ((uint32_t)(((uint64_t)srcHz << RPICLK_DIVF_SHIFT) / divFrac));
 }
 
 uint32_t
@@ -177,7 +177,7 @@ rpiclkCheckChange(uint32_t srcHz, const struct rpiclkCfg *cfg)
 int
 rpiclkCalc(uint32_t srcHz, uint32_t targetHz, struct rpiclkCfg *cfg)
 {
-	uint64_t div1024;
+	uint64_t divFrac;
 
 	if (srcHz == 0 || targetHz == 0 || cfg->mash > RPICLK_MASH_MAX)
 		return (EINVAL);
@@ -186,18 +186,21 @@ rpiclkCalc(uint32_t srcHz, uint32_t targetHz, struct rpiclkCfg *cfg)
 		    targetHz);
 		cfg->divf = 0;
 	} else {
-		div1024 = (((uint64_t)srcHz << 10) + targetHz / 2) / targetHz;
-		cfg->divi = (uint32_t)(div1024 >> 10);
-		cfg->divf = (uint32_t)(div1024 & RPICLK_DIVF_MAX);
+		divFrac = (((uint64_t)srcHz << RPICLK_DIVF_SHIFT) +
+		    targetHz / 2) / targetHz;
+		cfg->divi = (uint32_t)(divFrac >> RPICLK_DIVF_SHIFT);
+		cfg->divf = (uint32_t)(divFrac & RPICLK_DIVF_MAX);
 	}
 	return (rpiclkCheck(srcHz, cfg));
 }
 
 int
-rpiclkCheckControl(int allowControl)
+rpiclkCheckControl(int allowControl, const struct rpiclkCfg *found)
 {
 
-	return (allowControl != 0 ? 0 : EPERM);
+	if (allowControl == 0)
+		return (EPERM);
+	return (found->enable ? EBUSY : 0);
 }
 
 bool

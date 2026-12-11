@@ -84,11 +84,14 @@ testSources(void)
 	CHECK(rpiclkSrcHz(&zero, 4) == 0 && rpiclkSrcHz(&zero, 7) == 0);
 }
 
-/* The datasheet's Table 6-33 rows: 650 MHz, target 18.32 MHz, DIVI 35. */
+/*
+ * The datasheet's Table 6-33 rows: 650 MHz, target 18.32 MHz, DIVI 35;
+ * DIVF 1968 is 0.48 in 1/4096 (the table's 492 is a 1/1024 figure).
+ */
 static void
 testMaths(void)
 {
-	struct rpiclkCfg c = mk(6, 0, 35, 492, true);
+	struct rpiclkCfg c = mk(6, 0, 35, 1968, true);
 
 	CHECK(rpiclkMinDivi(0) == 1 && rpiclkMinDivi(1) == 2 &&
 	    rpiclkMinDivi(2) == 3 && rpiclkMinDivi(3) == 5);
@@ -139,9 +142,9 @@ testCheck(void)
 	CHECK(rpiclkCheck(19200000u, &c) == EINVAL);
 	c = mk(1, 3, 5, 0, true);
 	CHECK(rpiclkCheck(19200000u, &c) == 0);	/* 19.2 / 2 = 9.6 MHz */
-	c = mk(1, 1, 2, 1024, true);
-	CHECK(rpiclkCheck(19200000u, &c) == EINVAL);	/* DIVF over 1023 */
-	c = mk(1, 1, 2, 1023, true);
+	c = mk(1, 1, 2, 4096, true);
+	CHECK(rpiclkCheck(19200000u, &c) == EINVAL);	/* DIVF over 4095 */
+	c = mk(1, 1, 2, 4095, true);
 	CHECK(rpiclkCheck(19200000u, &c) == 0);
 	c = mk(1, 4, 5, 0, true);
 	CHECK(rpiclkCheck(19200000u, &c) == EINVAL);
@@ -186,16 +189,23 @@ testCalc(void)
 	CHECK(c.divi == 19 && c.divf == 0 && c.src == 1 && c.enable);
 	/* Rounds up: 19.2 MHz / 7 MHz = 2.74 -> 3. */
 	CHECK(rpiclkCalc(19200000u, 7000000u, &c) == 0 && c.divi == 3);
-	/* 1 MHz with MASH 1: 19.2 = 19 + 205/1024 (19.2002). */
+	/* 1 MHz with MASH 1: 19.2 = 19 + 819/4096 (19.19995). */
 	c = mk(1, 1, 0, 0, false);
 	CHECK(rpiclkCalc(19200000u, 1000000u, &c) == 0);
-	CHECK(c.divi == 19 && c.divf == 205);
+	CHECK(c.divi == 19 && c.divf == 819);
 	CHECK(rpiclkAvgHz(19200000u, &c) > 999900u &&
 	    rpiclkAvgHz(19200000u, &c) < 1000100u);
-	/* Table 6-33: 650 MHz to 18.32 MHz, DIVI 35 DIVF 492. */
+	/*
+	 * 650 MHz to 18.32 MHz: DIVI 35, DIVF 1968 in 1/4096 (the
+	 * datasheet's table 6-33 gives 492, a 1/1024 figure).
+	 */
 	c = mk(6, 3, 0, 0, false);
 	CHECK(rpiclkCalc(650000000u, 18320000u, &c) == 0);
-	CHECK(c.divi == 35 && c.divf == 492);
+	CHECK(c.divi == 35 && c.divf == 1968);
+	/* The Pi 3 B firmware's GP2: osc / (585 + 3840/4096) = 32768 Hz [M]. */
+	c = mk(1, 1, 585, 3840, true);
+	CHECK(rpiclkAvgHz(19200000u, &c) == 32768u);
+	CHECK(rpiclkCheck(19200000u, &c) == 0);
 	/* The target is 0, the source unknown, the count bad. */
 	CHECK(rpiclkCalc(19200000u, 0, &c) == EINVAL);
 	CHECK(rpiclkCalc(0, 1000, &c) == EINVAL);
@@ -226,7 +236,15 @@ testRules(void)
 {
 	struct rpiclkCfg a = mk(1, 0, 19, 0, true), b = a;
 
-	CHECK(rpiclkCheckControl(0) == EPERM && rpiclkCheckControl(1) == 0);
+	{
+		struct rpiclkCfg off = { .enable = false }, on = { .enable = true };
+
+		CHECK(rpiclkCheckControl(0, &off) == EPERM);
+		CHECK(rpiclkCheckControl(0, &on) == EPERM);
+		CHECK(rpiclkCheckControl(1, &off) == 0);
+		/* A clock the firmware runs (Pi 3 B GP1, GP2) stays read only. */
+		CHECK(rpiclkCheckControl(1, &on) == EBUSY);
+	}
 	CHECK(!rpiclkNeedsRestore(false, &a, &b));
 	CHECK(!rpiclkNeedsRestore(true, &a, &b));
 	b.src = 6;

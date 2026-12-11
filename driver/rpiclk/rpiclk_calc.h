@@ -47,7 +47,8 @@
 #define	RPICLK_CTL_SRC_MASK	0xfu
 #define	RPICLK_DIVI_SHIFT	12
 #define	RPICLK_DIVI_MAX		0xfffu
-#define	RPICLK_DIVF_MAX		0x3ffu	/* DIVF counts 1/1024 */
+#define	RPICLK_DIVF_SHIFT	12	/* DIVF counts 1/4096 [M] */
+#define	RPICLK_DIVF_MAX		0xfffu
 #define	RPICLK_MASH_MAX		3u
 #define	RPICLK_MASH_MAX_HZ	25000000u	/* "not exposed to" more */
 
@@ -115,8 +116,14 @@ int	rpiclkCheckChange(uint32_t srcHz, const struct rpiclkCfg *cfg);
  */
 int	rpiclkCalc(uint32_t srcHz, uint32_t targetHz, struct rpiclkCfg *cfg);
 
-/* 0, or EPERM when control is not allowed (hw.rpiclk.allow_control 0). */
-int	rpiclkCheckControl(int allowControl);
+/*
+ * 0 when a write to the unit may go ahead: EPERM when control is not
+ * allowed (hw.rpiclk.allow_control 0), EBUSY when the unit was running
+ * when the module attached.  The firmware starts clocks the board needs
+ * (on the Pi 3 B GP1 at 25 MHz and GP2 at 32768 Hz [M]); they are left
+ * alone.
+ */
+int	rpiclkCheckControl(int allowControl, const struct rpiclkCfg *found);
 
 /* True when the module changed the clock and it is not as found. */
 bool	rpiclkNeedsRestore(bool changed, const struct rpiclkCfg *found,
