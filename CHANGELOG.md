@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Board profile for the Raspberry Pi 3 Model B (`raspberrypi,3-model-b`): the Zero 2 W's BCM2837 temperature layout and `powerIdMask` `0x1ff`, so `rpitemp` and `rpipower` attach there. Host tests at 100%. Run on a Pi 3 B (see Tested).
+- Board profile for the Raspberry Pi 3 Model B (`raspberrypi,3-model-b`): the Zero 2 W's BCM2837 temperature layout and `powerIdMask` `0x3ff` (ids 0 to 9), so `rpitemp` and `rpipower` attach there. Host tests at 100%. Run on a Pi 3 B (see Tested).
 - `vcprop unknown`: one explicit probe with tag `0x000f0001`, which no firmware documents (the firmware ignores unknown tags; not a SET), to find out whether it sets the response bit for an unknown tag. Exit 0 and a line when the reply comes back, exit 3 and `EIO` when the device refuses it; every other non-read tag stays refused. `vcprop -l` lists it. On the Zero 2 W it gets `EIO` with `mbox response error` in the kernel log: the firmware fails the whole message, so an unknown tag reaches `rpipower` as `EIO`.
 - `tools/vcprop`: read-only firmware property probe through `/dev/vcio` (`make vcprop`, FreeBSD). Only reading tags are sent; any other tag is refused before the device is opened. Message building and reply checks live in `tools/vcprop_msg.c` (reuses `rpifreqPropBuild()`), host tests at 100%. On the Zero 2 W, `GET_POWER_STATE` for ids 0 to 20: the firmware knows 0 to 10, not 11 to 20.
 - `rpiwdog`: read-only `hw.rpiwdog.ticks_left`, the live WDOG countdown, for patch 0003 check 2. On the Pi 5 it counts down steadily (about 63 000 ticks/s read through the shell, a lower bound); once disarmed the register holds its last value.
@@ -38,7 +38,7 @@ All notable changes to this project will be documented in this file.
 - Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.
 
 ### Changed
-- `tools/phase5-power.sh --toggle` without a domain: `id9` on the Pi 4 too (it switches there), `i2c0` on the Pi 3 B.
+- `tools/phase5-power.sh --toggle` without a domain: `id9` on the Pi 4 and the Pi 3 B too (it switches there).
 - `tools/phase4-temp-vs-fw.sh`: default tolerance 2.0 °C on the Pi 3 B.
 - `rpipower` Pi 4 profile: `powerIdMask` `0x3ff`, offering `id9`, which switched on and off 4 of 4 times. `id10` stays out: switching it off stalled the Pi 4 firmware mailbox until the next boot, 2 of 2.
 - `rpifreq`: the own mailbox client is on by default in the Pi 5 profile (`mboxClientOn`); `hw.rpifreq.mailbox` defaults to -1 (profile decides), 0 turns it off, and after attach the sysctl reads the value in use. The Pi 4 and Zero 2 W have no mailbox in their profile and cannot turn it on. New `rpisocMboxClientOn()`, host tests at 100%.
@@ -55,7 +55,7 @@ All notable changes to this project will be documented in this file.
 - Patch 0002: two lines over 80 columns wrapped. Patches 0001 and 0002 apply to FreeBSD main without offset or fuzz.
 
 ### Tested
-- Pi 3 B, Pi 3 profile: all five modules build with `-Werror`; `rpitemp` with the device tree's coefficients, 1000 samples within 1.7 °C of the firmware, 20 of 20 cycles; `rpipower` 9 domains, read-only 7 of 7, `--toggle i2c0` refused (exit 3); `vcprop` ids 0 to 10 known, `unknown` exit 3; `rpiwdog` and `rpirng` refuse with ENXIO.
+- Pi 3 B, Pi 3 profile: all five modules build with `-Werror`; `rpitemp` with the device tree's coefficients, 1000 samples within 1.7 °C of the firmware, 20 of 20 cycles; `rpipower` read-only 7 of 7, `--toggle i2c0` refused (exit 3); raw `SET_POWER_STATE` switched `id9` on and off 4 of 4 with read-back, mailbox and network fine after each; with `id9` in the profile (10 domains) `--toggle` ends `outcome=switched`, 16 of 16, 3 of 3 runs; `vcprop` ids 0 to 10 known, `unknown` exit 3; `rpiwdog` and `rpirng` refuse with ENXIO.
 - Pi 4, commit with `id9`: after a reboot, `rpipower` 10 domains; `--toggle id9` switched 15 of 15; `uart1`, `i2c1`, `i2c2`, `spi`, `ccp2tx` refused (EIO, state unchanged) 12 of 12 each; `vcprop unknown` exit 3; `make install`, `rpitemp`, `rpifreq` and `rpipower` load and unload by name, `rpiwdog` and `rpirng` refuse with ENXIO. The mailbox answered throughout with `powerd` stopped.
 - Pi 5, `rpifreq` default route: without a tunable it attaches through its own mailbox client (2 of 2), `hw.rpifreq.mailbox=0` refuses attach with ENXIO, `=1` matches the default; `rp1fan` loaded throughout (board below its 50 °C trip point, fan at speed 0).
 - Pi 5, `hw.rpiwdog.ticks_left` read 12 times while armed with `watchdogd -t 8`: steady countdown; constant after disarm.

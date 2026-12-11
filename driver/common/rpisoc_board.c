@@ -98,7 +98,9 @@ static const struct rpisocProfile rpisocProfiles[] = {
 		/*
 		 * The Zero 2 W's SoC (BCM2837): same thermal block and valid
 		 * bit [R: the board's device tree, brcm,bcm2837-thermal].
-		 * Ids 9 and 10 stay out until measured on this board [U].
+		 * Id 9 switched on and off cleanly with read-back, 4 of 4,
+		 * the mailbox answering after each [M]; id 10 stays out: its
+		 * switch-off stalls the Pi 4 mailbox and is not tried here.
 		 */
 		.board = RPISOC_BOARD_PI3,
 		.name = "Raspberry Pi 3 Model B",
@@ -111,7 +113,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.slope = -538,
 			.offset = 412000,
 		},
-		.powerIdMask = RPISOC_POWER_IDS_VENDOR,
+		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
 	},
 };
 

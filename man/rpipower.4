@@ -60,7 +60,7 @@ id 7
 .It ccp2tx
 id 8
 .It id9
-id 9, Zero 2 W and Pi 4.
+id 9, Zero 2 W, Pi 4 and Pi 3 B.
 .It id10
 id 10, Zero 2 W only.
 .El
@@ -151,9 +151,11 @@ driver was written by
 .An spagu .
 .Sh CAVEATS
 The module has been loaded and measured on a Zero 2 W, a Pi 4 and a Pi 3 B.
-On the Pi 3 B the firmware knows ids 9 and 10, which are not offered there
-until a switch of them has been seen, and refuses a switch of
-.Li i2c0 .
+On the Pi 3 B the firmware switches
+.Li id9
+and refuses a switch of
+.Li i2c0 ;
+it also knows id 10, which is not offered there.
 On the Pi 4 the firmware's USB is id 3 and its id 6 is I2C2, while the
 device tree names index 6 for the USB nodes.
 On the Pi 4 the firmware switches

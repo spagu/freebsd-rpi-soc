@@ -34,7 +34,7 @@ On the Pi 4, `rpitemp` agrees with the firmware's temperature within about 2 °C
 | watchdog | works | works | works | missing |
 | hardware RNG | works | works | works | missing |
 | temperature | through the firmware; the sensor itself has no driver | through the firmware; `rpitemp` reads the sensor | through the firmware; `rpitemp` reads the sensor | no system sensor |
-| power domains | `rpipower` reads them and switches `id9`; the firmware refuses the others tried | `rpipower` reads them; the firmware refuses some switches | `rpipower` reads them; the firmware refuses `i2c0` | `rpipower` does not attach |
+| power domains | `rpipower` reads them and switches `id9`; the firmware refuses the others tried | `rpipower` reads them; the firmware refuses some switches | `rpipower` reads them and switches `id9`; the firmware refuses `i2c0` | `rpipower` does not attach |
 
 The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its gaps when loaded. On the other boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet, so `rpipower` only shows and switches them by sysctl.
 
@@ -46,7 +46,7 @@ The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its
 | `rpifreq` | Pi 5 | cpufreq(4): `dev.cpu.0.freq`, its levels, `powerd(8)` |
 | `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s; `hw.rpiwdog.ticks_left` |
 | `rpirng` | Pi 5 | a random(4) source |
-| `rpipower` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W, `id9` on the Pi 4 |
+| `rpipower` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W, `id9` on the Pi 4 and Pi 3 B |
 
 Each module has a manual page in `man/`.
 

@@ -277,16 +277,15 @@ case_p5_toggle_default_pi4() {
 	expectOut 'domain=id9 original=0 outcome=switched'
 }
 
-case_p5_toggle_default_pi3_refused() {
+case_p5_toggle_default_pi3() {
 	p5Toggle
 	setOid dev.rpipower.0.board "Raspberry Pi 3 Model B"
-	p5AddDom i2c0 0
-	printf '%s\n' "$p5Eio" >"$STUB_STATE/setfail/$p5Dom.i2c0.enable"
+	p5AddDom id9 0
+	echo 0 >"$STUB_STATE/power.orig/id9"
 	runTool phase5-power.sh --toggle
-	expectRc 3
-	expectResult $p5Name "pass=13 total=13"
-	expectOut 'PASS toggle domain for this board (i2c0)'
-	expectOut 'domain=i2c0 original=0 outcome=refused'
+	expectRc 0
+	expectOut 'PASS toggle domain for this board (id9)'
+	expectOut 'domain=id9 original=0 outcome=switched'
 }
 
 case_p5_toggle_default_unknown_board() {

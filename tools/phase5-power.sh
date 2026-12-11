@@ -1,5 +1,5 @@
 #!/bin/sh
-# Phase 5, Pi 4 and Zero 2 W: rpipower, firmware power domains.
+# Phase 5, Pi 4, Zero 2 W and Pi 3 B: rpipower, firmware power domains.
 #
 #   phase5-power.sh                      read only (default)
 #   phase5-power.sh --toggle [DOMAIN]    switch one domain and back
@@ -104,13 +104,11 @@ stateIs() { numEq "$(readNumber "$domOid.$1.state")" "$2"; }
 # boardDomain BOARD: the domain --toggle switches when none is named.
 #   Zero 2 W: id9, off at boot, switched on and off by the firmware [M].
 #   Pi 4: id9, switched on and off by the firmware [M].
-#   Pi 3 B: i2c0, which the firmware of the Pi 4 and Zero 2 W refuses [M];
-#   no domain there is known to switch, so the run is expected to show the
-#   refused outcome and change nothing.
+#   Pi 3 B: id9, off at boot, switched on and off by the firmware [M].
 boardDomain() {
 	case "$1" in
-	"Raspberry Pi Zero 2 W"|"Raspberry Pi 4 Model B") echo id9 ;;
-	"Raspberry Pi 3 Model B") echo i2c0 ;;
+	"Raspberry Pi Zero 2 W"|"Raspberry Pi 4 Model B"|\
+	    "Raspberry Pi 3 Model B") echo id9 ;;
 	esac
 }
 

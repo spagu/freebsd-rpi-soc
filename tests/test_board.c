@@ -141,7 +141,7 @@ main(void)
 	/* Ids 0..8 and the unnamed 9 and 10, which switch there [M]. */
 	CHECK(p != NULL && p->powerIdMask == 0x7ffu);
 
-	/* Pi 3 B: the Zero 2 W's BCM2837 sensor; ids 9 and 10 unmeasured. */
+	/* Pi 3 B: the Zero 2 W's BCM2837 sensor; id 9 measured, id 10 not. */
 	p = rpisocProfileByFdt(matchName, "raspberrypi,3-model-b");
 	CHECK(p != NULL && p->board == RPISOC_BOARD_PI3);
 	CHECK(p != NULL && strcmp(p->name, "Raspberry Pi 3 Model B") == 0);
@@ -149,7 +149,7 @@ main(void)
 	    p->rngBase == 0 && p->mboxBase == 0);
 	CHECK(p != NULL && p->temp.reg == 0x04 && p->temp.validMask == 1u << 10);
 	CHECK(p != NULL && p->temp.slope == -538 && p->temp.offset == 412000);
-	CHECK(p != NULL && p->powerIdMask == 0x1ffu);
+	CHECK(p != NULL && p->powerIdMask == 0x3ffu);
 	CHECK(p != NULL && p->mboxDma.size == 0 && !p->mboxClientOn);
 
 	/* The SMBIOS name is not a device tree compatible string. */
