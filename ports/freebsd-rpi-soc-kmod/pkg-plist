@@ -1,0 +1,10 @@
+/%%KMODDIR%%/rpiauxspi.ko
+/%%KMODDIR%%/rpibscs.ko
+/%%KMODDIR%%/rpiclk.ko
+/%%KMODDIR%%/rpifreq.ko
+/%%KMODDIR%%/rpigio.ko
+/%%KMODDIR%%/rpipmic.ko
+/%%KMODDIR%%/rpipower.ko
+/%%KMODDIR%%/rpirng.ko
+/%%KMODDIR%%/rpitemp.ko
+/%%KMODDIR%%/rpiwdog.ko

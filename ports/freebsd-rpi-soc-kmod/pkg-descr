@@ -1,0 +1,4 @@
+Kernel modules for the Broadcom SoC of the Raspberry Pi 3 and 4: rpitemp (temperature),
+rpifreq (CPU frequency), rpiwdog (watchdog), rpirng (random numbers), rpipower
+(power domains), rpigio (GPIO), rpiclk (clocks), rpibscs, rpiauxspi (auxiliary
+SPI) and rpipmic (PMIC).
