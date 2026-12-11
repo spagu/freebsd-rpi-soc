@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- docs and `rpitemp.4`: which of bits 16 and 10 is the Pi 4 valid flag stays open. Only an early load from `loader.conf` could sample the sensor before the firmware starts it, and the project does not change `loader.conf`. The driver accepts either bit, so readings are not affected.
 - README and `rpitemp.4`: building and installing one module (`cd driver/rpitemp && make SYSDIR=/usr/src/sys && make install`, which does not install the man page), what `hw.rpitemp.raw` is (set only when the temperature is read, so 0 until then), when to rebuild (new release or kernel branch; patch-level updates untested), and the stock Pi 4 temperature sysctls.
 
 ### Added

@@ -164,6 +164,8 @@ within about 2 degrees Celsius over 1000 samples, mean difference below
 The register offset rests on this comparison.
 Bits 16 and 10 were both set in every sample, so which of them is the
 valid flag is not verified.
+The driver accepts either bit, so the open point does not change
+which readings it reports.
 .Pp
 The sensor's own read-to-read spread is of that size: two back-to-back
 firmware reads on the Pi 4 differ by up to about 2.5 degrees, and on the
