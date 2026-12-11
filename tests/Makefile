@@ -14,6 +14,7 @@
 #   test_clk         driver/rpiclk/rpiclk_calc.c, rpiclk_hw.c (GPCLK maths, sequences)
 #   test_bscs        driver/rpibscs/rpibscs_{ring,hw,pin,ranges}.c (BSC slave)
 #   test_auxspi      driver/rpiauxspi/rpiauxspi_hw.c (aux SPI logic)
+#   test_pmic        driver/rpipmic/rpipmic_conv.c (PMIC registers, conversion)
 #   test_vcprop      tools/vcprop_msg.c (/dev/vcio probe without the device)
 #   test_vcgencmd    tools/vcprop_gencmd.c, tools/vcprop_throttled.c
 #   test_wdograte    tools/wdograte_fit.c (WDOG countdown fit)
@@ -29,7 +30,7 @@ T =		../tools
 TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage -I$(D)/common
 TESTS =		test_board test_temp test_freq_prop test_freq_levels \
 		test_freq_mbox test_wdog test_rng test_power_dom test_power_prop \
-		test_gio test_clk test_bscs test_auxspi test_vcprop test_vcgencmd \
+		test_gio test_clk test_bscs test_auxspi test_pmic test_vcprop test_vcgencmd \
 		test_wdograte
 
 all: test
@@ -71,6 +72,9 @@ test_bscs: test_bscs.c check.h $(D)/rpibscs/rpibscs_ring.c $(D)/rpibscs/rpibscs_
 test_auxspi: test_auxspi.c check.h $(D)/rpiauxspi/rpiauxspi_hw.c $(D)/rpiauxspi/rpiauxspi_hw.h $(D)/rpiauxspi/rpiauxspi_reg.h
 	$(CC) $(TESTFLAGS) -I$(D)/rpiauxspi -o $@ test_auxspi.c $(D)/rpiauxspi/rpiauxspi_hw.c
 
+test_pmic: test_pmic.c check.h $(D)/rpipmic/rpipmic_conv.c $(D)/rpipmic/rpipmic_conv.h
+	$(CC) $(TESTFLAGS) -I$(D)/rpipmic -o $@ test_pmic.c $(D)/rpipmic/rpipmic_conv.c
+
 test_vcprop: test_vcprop.c check.h $(T)/vcprop_msg.c $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.c $(D)/rpifreq/rpifreq_prop.h $(D)/rpipower/rpipower_prop.h
 	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcprop.c $(T)/vcprop_msg.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c $(D)/rpifreq/rpifreq_prop.c
 
@@ -94,6 +98,7 @@ test: $(TESTS)
 	./test_clk
 	./test_bscs
 	./test_auxspi
+	./test_pmic
 	./test_vcprop
 	./test_vcgencmd
 	./test_wdograte
@@ -117,6 +122,7 @@ coverage: test
 	sh coverage.sh test_bscs rpibscs_pin
 	sh coverage.sh test_bscs rpibscs_ranges
 	sh coverage.sh test_auxspi rpiauxspi_hw
+	sh coverage.sh test_pmic rpipmic_conv
 	sh coverage.sh test_vcprop vcprop_msg
 	sh coverage.sh test_vcgencmd vcprop_gencmd
 	sh coverage.sh test_vcgencmd vcprop_throttled

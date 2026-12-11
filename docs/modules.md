@@ -17,6 +17,7 @@ Marks as in [background.md](background.md): **[M]** measured on a board, **[R]**
 | `driver/rpiclk/` | general-purpose clocks GPCLK0-2, Pi 4, Zero 2 W and Pi 3 B |
 | `driver/rpibscs/` | BSC/SPI slave as an I2C peripheral, `/dev/rpibscs0`, Pi 3 B, Zero 2 W, Pi 4 |
 | `driver/rpiauxspi/` | auxiliary SPI1 and SPI2 as spibus(4), Pi 4, Zero 2 W and Pi 3 B |
+| `driver/rpipmic/` | MxL7704 PMIC temperature and ADC codes over iicbus(4), read-only, Pi 4 |
 | `man/` | a section 4 manual page per module |
 | `tools/` | on-board test scripts, one per phase of the [plan](plan.md); `vcprop`, a read-only firmware property probe; `wdograte` (countdown rate from a `"ticks ns"` sysctl) and `wdogpeek/` (test-only module, not shipped) |
 | `tests/` | host tests of every kernel-independent file and of the `tools/` scripts |
@@ -385,6 +386,33 @@ On-board check **[U]**, in this order, on one board at a time, never touching th
 4. `spigen` on CE0 (a `spigen` device node, or `kldload spigen` and `devctl`), `spi(8)` or a small `SPIIOC_TRANSFER` program: 1, 4, 5 and 64 bytes with a pattern; each must read back as sent (the 5 and 64 byte cases cross the FIFO depth). All zero reads would mean the data position of the transmit word is wrong, a shifted pattern a wrong STAT or edge.
 5. Modes 0 to 3 in loop-back, then, with a scope or a known device, SCLK against the computed rate (tests the clock id), idle level and edges per mode, and which CE pin falls for each chip select.
 6. 20 load and unload cycles: `AUX_ENABLES` back to its start value each time, the mini UART untouched; unload with the bit already set before load leaves it set.
+
+## rpipmic
+
+The MxL7704 PMIC of the Pi 4: its temperature code and the two ADC inputs over I2C, read-only (issue #7, step 2). Pi 4 only: the profile field `pmicAddr` is 0x2D there and 0 on the other boards. Compiled against the 15.1 kernel headers (gcc syntax check with `-Wall -Werror`); not run on a board **[U]**.
+
+Sources: MaxLinear MxL7704 datasheet Rev 1B, p. 26 **[R]**: 7-bit I2C address 0x2D; register 0x1B temperature, 0x1C AN0, 0x1D AN1; 8-bit ADC; temperature code DEC = (T - 25) * 1.06 + 95, T in degrees Celsius. The FreeBSD tree **[R]** (`dev/iicbus/iiconf.h`, `iicbus.c` and `ofw_iicbus.c` for identify and the address ivar, `sensor/lm75.c` for the pointer-write plus read transaction). No Linux source is used.
+
+- Read only **[R]** (by the code): the one transaction is a one-byte write of the register number with `IIC_M_NOSTOP`, then a one-byte read. `rpipmicRegIndex()` accepts 0x1B, 0x1C and 0x1D only and `rpipmicRead()` refuses any other number with `EINVAL` before a message is built, so those three numbers are the only bytes ever sent. There is no write interface, no sysctl that sets anything and no ioctl. The device's own behaviour on that pointer write is **[U]**: that selecting a register changes nothing else follows from the datasheet's register model; it is not measured.
+- Attachment: an identify method on `iicbus` adds one child per bus, at the profile's address or `hw.rpipmic.addr`, only when `hw.rpipmic.enable=1` (loader tunable, default 0: the bus may be shared with the firmware) and the board's profile has an address. `hw.rpipmic.bus` limits it to one `iicbus` unit (default -1: every bus). Attach reads register 0x1B once; if the transfer fails the module prints one line and does not attach (`ENXIO`).
+- Bus **[U]**: not known. Every ARM I2C controller in the Pi 4 device tree is disabled **[R]**, so an `iicbus` exists only after the owner enables one in `config.txt`, which has not been decided and which the module never does. Check: `ofwdump -ap` for the I2C nodes and their status; which of `i2c0`, `i2c1` (header pins), `i2c3` to `i2c6`, or a bit-banged bus the PMIC is wired to, from the board schematic or by measuring; the firmware's own use of the bus **[U]**.
+- Conversion **[R]** (host-tested): milli-degrees = 25000 + (code - 95) * 100000 / 106, rounded half away from zero; readings outside -40 to 150 degrees Celsius (codes below 27 and above 227, including 0x00 and 0xFF of a stuck bus) fail with `EIO`. That the datasheet formula holds on this part, and the resolution (about 0.94 degrees per code), are **[U]**; check: against `vcgencmd measure_temp pmic` through `tools/vcprop gencmd` where the firmware answers.
+- Rate limit: one register is read from the device at most once a second; a read within the second returns the earlier code. `sx` lock around transfers and slots.
+- AN0 and AN1 are shown as raw codes only; what they measure and the scale are **[U]**.
+- Unload: sysctls removed first (`sysctl_ctx_free` waits for readers), then the lock destroyed; safe after a failed attach.
+
+| Sysctl | Meaning |
+| --- | --- |
+| `dev.rpipmic.0.temperature` | PMIC temperature, decikelvin (`IK`); `EIO` for an implausible code |
+| `dev.rpipmic.0.tempRaw` | register 0x1B, raw 8-bit code |
+| `dev.rpipmic.0.an0`, `an1` | registers 0x1C and 0x1D, raw 8-bit codes |
+| `hw.rpipmic.enable` | loader tunable, 1 to look for the PMIC (default 0) |
+| `hw.rpipmic.addr` | loader tunable, 7-bit address 0x08 to 0x77 (0: the profile's 0x2D) |
+| `hw.rpipmic.bus` | loader tunable, `iicbus` unit to look on (-1: every one) |
+
+Files: `rpipmic_conv.[ch]` (kernel-independent: register allow-list, address and bus choice, conversion, cache rule; host tests in `tests/test_pmic.c`, 100% of lines and branches), `rpipmic.c` (identify, probe, attach, tunables), `rpipmic_hw.c` (the only code that talks to the device), `rpipmic_sysctl.c`.
+
+On-board check **[U]**, only after the owner has enabled an I2C controller in `config.txt` and says which bus: with `hw.rpipmic.enable=1` and `hw.rpipmic.bus=<unit>`, `kldload ./driver/rpipmic/rpipmic.ko`; expect one attach line with the temperature code, or one `no answer` line and no device. Then `sysctl dev.rpipmic.0` three times a few seconds apart: `temperature` near the SoC temperature plus a few degrees, `an0` and `an1` stable. 20 load and unload cycles with the firmware's own readings (`vcprop gencmd measure_temp pmic`) unchanged. Which bus, and whether the firmware tolerates a second master, are the open points.
 
 ## Why rpiwdog and rpirng carry their own register code
 

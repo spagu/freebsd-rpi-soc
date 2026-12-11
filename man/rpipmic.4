@@ -1,0 +1,129 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 11, 2026
+.Dt RPIPMIC 4
+.Os
+.Sh NAME
+.Nm rpipmic
+.Nd read-only view of the Raspberry Pi 4 PMIC over I2C
+.Sh SYNOPSIS
+In
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+hw.rpipmic.enable="1"
+rpipmic_load="YES"
+.Ed
+.Pp
+To load it by hand, after setting the tunable at the loader prompt or in
+.Xr loader.conf 5 :
+.Dl kldload rpipmic
+.Sh DESCRIPTION
+The
+.Nm
+driver reads the temperature code and the two ADC inputs of the MxL7704
+power management IC of the Raspberry Pi 4 Model B, which has the 7-bit I2C
+address 0x2D.
+It attaches as a child of an
+.Xr iicbus 4 .
+It is strictly read-only: the only bytes it sends are the register
+numbers 0x1B, 0x1C and 0x1D, as the register pointer of a read (one write
+of the register number without a stop, then, after a repeated start, a read
+of one byte).
+No data byte is ever written to the device, and there is no write
+interface.
+.Pp
+The driver does nothing unless the loader tunable
+.Va hw.rpipmic.enable
+is 1, because the bus the PMIC is on is not known and may be shared with the
+firmware.
+On the Pi 4 every ARM I2C controller in the device tree is disabled, so an
+.Xr iicbus 4
+exists only after one has been enabled in
+.Pa config.txt ,
+which this driver does not do.
+When enabled, an
+.Xr iicbus 4
+that appears gets a child at the board's address, or at
+.Va hw.rpipmic.addr .
+At attach the driver reads register 0x1B once; if that transfer fails it
+does not attach, and prints one line.
+.Pp
+The temperature code
+.Va DEC
+relates to the temperature
+.Va T
+in degrees Celsius by
+.Va DEC = (T - 25) * 1.06 + 95 ;
+the driver applies the inverse.
+A temperature outside -40 to 150 degrees Celsius, which includes the codes 0x00
+and 0xFF that a stuck bus reads, is refused with
+.Er EIO .
+.Pp
+A register is read from the device at most once a second; a read within
+that second gets the earlier value.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "dev.rpipmic.0.temperature"
+.It Va dev.rpipmic.0.temperature
+(read-only, decikelvin, format
+.Dq IK )
+The PMIC temperature, from register 0x1B.
+.It Va dev.rpipmic.0.tempRaw
+(read-only, unsigned)
+The 8-bit temperature code, register 0x1B.
+.It Va dev.rpipmic.0.an0
+(read-only, unsigned)
+The 8-bit ADC code of input AN0, register 0x1C.
+.It Va dev.rpipmic.0.an1
+(read-only, unsigned)
+The 8-bit ADC code of input AN1, register 0x1D.
+.It Va hw.rpipmic.enable
+(loader tunable, integer)
+1 to look for the PMIC; default 0.
+.It Va hw.rpipmic.addr
+(loader tunable, integer)
+7-bit address, 0x08 to 0x77, instead of the board's 0x2D; 0 is the board's.
+.It Va hw.rpipmic.bus
+(loader tunable, integer)
+Unit number of the only
+.Xr iicbus 4
+to look on; -1, the default, is every one.
+.El
+.Sh HARDWARE
+The
+.Nm
+driver is meant for the Raspberry Pi 4 Model B.
+Other boards have no PMIC address in their profile and it never attaches
+there, unless
+.Va hw.rpipmic.addr
+is set.
+.Sh SEE ALSO
+.Xr iicbus 4 ,
+.Xr loader.conf 5 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The address, the register numbers and the conversion are from the
+MxL7704 datasheet, Rev 1B, page 26.
+None of it was checked on a board: the bus the PMIC is on is not known,
+and an
+.Xr iicbus 4
+needs an I2C controller enabled in
+.Pa config.txt .
+On a bus that is not the PMIC's, another device at the address may answer
+the register select, so use
+.Va hw.rpipmic.bus
+to name the bus.
+The meaning of the codes of AN0 and AN1 is not converted.

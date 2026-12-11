@@ -130,6 +130,9 @@ struct rpisocProfile {
 	uint32_t		auxSpiClockId;	/* firmware clock id of the aux
 						   SPI system clock; 0: no aux
 						   SPI on this board */
+	uint8_t			pmicAddr;	/* 7-bit I2C address of the
+						   MxL7704 PMIC (rpipmic); 0:
+						   none on this board */
 };
 
 /* Size mapped for each block found by address. */

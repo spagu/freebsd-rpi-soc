@@ -70,6 +70,13 @@
  */
 #define	RPISOC_AUXSPI_CLOCK_CORE	4u
 
+/*
+ * MxL7704 PMIC of the Pi 4: 7-bit I2C address 0x2D [R: MaxLinear MxL7704
+ * datasheet Rev 1B, p. 26].  Which bus it is wired to is not known [U]:
+ * every ARM I2C controller in the Pi 4 device tree is disabled.
+ */
+#define	RPISOC_PMIC_ADDR_MXL7704	0x2du
+
 static const struct rpisocProfile rpisocProfiles[] = {
 	{
 		.board = RPISOC_BOARD_PI5,
@@ -129,6 +136,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.oscHz = RPISOC_GPCLK_OSC_2711,
 		},
 		.auxSpiClockId = RPISOC_AUXSPI_CLOCK_CORE,
+		.pmicAddr = RPISOC_PMIC_ADDR_MXL7704,
 	},
 	{
 		.board = RPISOC_BOARD_ZERO2W,
