@@ -23,7 +23,7 @@ rpifreqPropBuild(uint32_t *buf, size_t capWords, uint32_t tag,
 {
 	size_t totalWords = RPIFREQ_HDR_WORDS + valWords + 1;
 
-	if (buf == NULL || valWords > RPIFREQ_MAX_VALUE_WORDS ||
+	if (buf == NULL || valWords > RPIFREQ_PROP_LIMIT_WORDS ||
 	    reqWords > valWords || (reqWords != 0 && req == NULL) ||
 	    totalWords > capWords)
 		return (0);

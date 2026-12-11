@@ -68,6 +68,17 @@ testBuild(void)
 	    0, 1);
 	CHECK(n == 28);
 
+	/* The userland probe's customer OTP read: 10 value words, no more. */
+	{
+		uint32_t big[RPIFREQ_HDR_WORDS + RPIFREQ_PROP_LIMIT_WORDS + 2];
+
+		n = rpifreqPropBuild(big, 16, 0x00030021u, req, 2,
+		    RPIFREQ_PROP_LIMIT_WORDS);
+		CHECK(n == 64 && big[0] == 64 && big[3] == 40 && big[4] == 8);
+		CHECK(rpifreqPropBuild(big, 17, 1, req, 1,
+		    RPIFREQ_PROP_LIMIT_WORDS + 1) == 0);
+	}
+
 	/* Rejections leave the buffer untouched. */
 	for (i = 0; i < CAP; i++)
 		buf[i] = GUARD;

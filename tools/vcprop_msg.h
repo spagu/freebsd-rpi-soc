@@ -45,19 +45,37 @@
 /* The probe tag: a tag number no firmware documents. */
 #define	VCPROP_UNKNOWN_TAG	0x000f0001u
 
-/* Value buffer of every tag in the table: {id, value} at most. */
-#define	VCPROP_VAL_WORDS	2
+/*
+ * Value buffer: {id, value} (2 words) for every tag but the customer OTP
+ * read, whose buffer is {start, rows, rows words}: at most 10 words.
+ */
+#define	VCPROP_FIXED_WORDS	2
+#define	VCPROP_OTP_ROWS		8
+#define	VCPROP_VAL_WORDS	(2 + VCPROP_OTP_ROWS)
 #define	VCPROP_MSG_WORDS	(RPIFREQ_HDR_WORDS + VCPROP_VAL_WORDS + 1)
+
+/*
+ * Hardware tags, the vendor's "Mailbox property interface" page [R], and
+ * the customer OTP read, the vendor's raspiotp(7) and "industrial use"
+ * documentation [R].  The OTP write tag (0x00038021) is not in the table.
+ */
+#define	VCPROP_TAG_GET_BOARD_MODEL	0x00010001u
+#define	VCPROP_TAG_GET_BOARD_REVISION	0x00010002u
+#define	VCPROP_TAG_GET_BOARD_MAC	0x00010003u
+#define	VCPROP_TAG_GET_BOARD_SERIAL	0x00010004u
+#define	VCPROP_TAG_GET_CUSTOMER_OTP	0x00030021u
 
 struct vcpropTag {
 	const char	*name;
 	uint32_t	tag;
+	uint32_t	valWords;	/* value buffer words, 0: from the request */
 };
 
 struct vcpropRequest {
 	uint32_t	tag;
-	uint32_t	req[VCPROP_VAL_WORDS];
+	uint32_t	req[VCPROP_FIXED_WORDS];
 	uint32_t	reqWords;
+	uint32_t	valWords;	/* value buffer words to send */
 };
 
 struct vcpropReply {
@@ -83,7 +101,10 @@ const struct vcpropTag *vcpropTagAt(size_t index);
  *	0	*rq filled
  *	ENOENT	tag not in the table
  *	EINVAL	a word is not a 32-bit number, or no tag
- *	E2BIG	more than VCPROP_VAL_WORDS words
+ *	E2BIG	more than VCPROP_FIXED_WORDS words
+ * The customer OTP read takes exactly two words, start and rows, with
+ * rows 1 to 8 and start + rows <= 8 (else EINVAL); its value buffer is
+ * 2 + rows words.
  */
 int vcpropParseArgs(int argc, char *const argv[], struct vcpropRequest *rq);
 
@@ -96,6 +117,13 @@ int vcpropDecode(const uint32_t *buf, size_t capWords,
 
 /* One line, without newline: "tag=0x... code=0x... ... val=0x... ...". */
 int vcpropFormat(const struct vcpropReply *rp, char *out, size_t outLen);
+
+/*
+ * For the board MAC and serial replies, the value in the form a label
+ * or ifconfig shows ("mac=aa:bb:cc:dd:ee:ff", "serial=0000000012345678");
+ * 0 and *out set, ENOENT for any other tag or a reply too short.
+ */
+int vcpropDescribe(const struct vcpropReply *rp, char *out, size_t outLen);
 
 /*
  * The whole run for `vcprop [-l | unknown | tag [word ...]]` (argv

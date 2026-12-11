@@ -44,13 +44,16 @@
 
 #define	RPIFREQ_HDR_WORDS		5	/* words before the values */
 #define	RPIFREQ_MAX_VALUE_WORDS		3	/* the largest value buffer */
+/* What rpifreqPropBuild() accepts: the 8 customer OTP rows and 2 words. */
+#define	RPIFREQ_PROP_LIMIT_WORDS	10
 #define	RPIFREQ_MSG_MAX_WORDS \
 	(RPIFREQ_HDR_WORDS + RPIFREQ_MAX_VALUE_WORDS + 1)
 
 /*
  * Build a request for `tag` in buf (capWords words).  `req` holds
  * reqWords request values; the value buffer is valWords words long
- * (reqWords <= valWords <= RPIFREQ_MAX_VALUE_WORDS), the rest zero.
+ * (reqWords <= valWords <= RPIFREQ_PROP_LIMIT_WORDS), the rest zero.  The
+ * modules' buffers hold RPIFREQ_MAX_VALUE_WORDS; capWords refuses more.
  * Returns the message size in bytes (a multiple of 4), or 0 when the
  * arguments do not fit (the buffer is then untouched).
  */
