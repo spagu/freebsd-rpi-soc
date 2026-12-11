@@ -124,6 +124,7 @@ main(void)
 	CHECK(p != NULL && p->powerIdMask == 0);
 	CHECK(p != NULL && p->gpclk.oscHz == 0);	/* rpiclk: not the Pi 5 */
 	CHECK(p != NULL && p->bscs.busBase == 0);	/* rpibscs: no block */
+	CHECK(p != NULL && p->auxSpiClockId == 0);	/* no aux SPI on the Pi 5 */
 	CHECK(rpisocProfileBySmbios(NULL) == NULL);
 	CHECK(rpisocProfileBySmbios("") == NULL);
 	CHECK(rpisocProfileBySmbios("Raspberry Pi 5 Model B Rev 1.0") == NULL);
@@ -146,6 +147,7 @@ main(void)
 	CHECK(p != NULL && p->bscs.busBase == 0x7e214000u);
 	CHECK(p != NULL && p->bscs.pin[0] == 10 && p->bscs.pin[1] == 11 &&
 	    p->bscs.pin[2] == 9 && p->bscs.pin[3] == 8);
+	CHECK(p != NULL && p->auxSpiClockId == 4);	/* firmware CORE clock */
 
 	p = rpisocProfileByFdt(matchName, "raspberrypi,model-zero-2-w");
 	CHECK(p != NULL && p->board == RPISOC_BOARD_ZERO2W);
@@ -159,6 +161,7 @@ main(void)
 	CHECK(p != NULL && p->bscs.busBase == 0x7e214000u);
 	CHECK(p != NULL && p->bscs.pin[0] == 18 && p->bscs.pin[1] == 19 &&
 	    p->bscs.pin[2] == 20 && p->bscs.pin[3] == 21);
+	CHECK(p != NULL && p->auxSpiClockId == 4);
 
 	/* Pi 3 B: the Zero 2 W's BCM2837 sensor; id 9 measured, id 10 not. */
 	p = rpisocProfileByFdt(matchName, "raspberrypi,3-model-b");
@@ -175,6 +178,7 @@ main(void)
 	    p->gpclk.plldHz == 500000000u);
 	CHECK(p != NULL && p->bscs.busBase == 0x7e214000u &&
 	    p->bscs.pin[0] == 18 && p->bscs.pin[3] == 21);
+	CHECK(p != NULL && p->auxSpiClockId == 4);
 
 	/* The SMBIOS name is not a device tree compatible string. */
 	CHECK(rpisocProfileByFdt(matchName, "Raspberry Pi 5 Model B") == NULL);

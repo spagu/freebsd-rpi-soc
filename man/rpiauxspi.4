@@ -1,0 +1,143 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 11, 2026
+.Dt RPIAUXSPI 4
+.Os
+.Sh NAME
+.Nm rpiauxspi
+.Nd BCM2835 auxiliary SPI1 and SPI2 master driver
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpiauxspi_load="YES"
+.Ed
+.Pp
+To load it by hand:
+.Dl kldload rpiauxspi
+.Sh DESCRIPTION
+The
+.Nm
+driver attaches the auxiliary SPI masters SPI1 and SPI2 of the
+BCM2835 family as
+.Xr spibus 4
+controllers.
+The kernel's own
+.Dq bcm2835_spi
+driver covers SPI0 only.
+Devices on the bus are described in the device tree, or reached through
+.Xr spigen 4 .
+.Pp
+Each controller has its own node in the device tree
+.Pq Dq brcm,bcm2835-aux-spi ,
+disabled by default.
+The driver attaches to it whatever its status, so loading the module is
+enough; nothing in the device tree needs to change.
+It attaches on the Raspberry Pi 4 Model B, the Zero 2 W and the Pi 3 B, and
+never on the Pi 5.
+.Pp
+Each controller has three native chip selects, active low, a 4-entry FIFO
+each way, and shifts bytes most significant bit first.
+All four SPI modes are supported.
+Active-high chip select
+.Pq Dv SPIBUS_CS_HIGH
+is refused with
+.Er EINVAL .
+The clock is the system clock divided by 2 * (speed + 1), with speed from 0
+to 4095, rounded down to the nearest rate not above the one the device
+asks for.
+A device that asks for a rate below the slowest one the controller can
+make is refused with
+.Er ERANGE .
+Transfers are polled; the interrupt line the controller shares with the
+mini UART is not used.
+.Ss Pins
+The driver does not change pin muxing.
+The pins must be on function alt4 before the module is loaded, or its
+attachment fails with a message that names the pin and the command:
+.Bd -literal -offset indent
+sysctl dev.gpio.0.pin.21.function=alt4
+.Ed
+.Pp
+SPI1 uses GPIO 16 to 21: chip selects CE2, CE1 and CE0 on 16, 17 and 18,
+MISO on 19, MOSI on 20 and SCLK on 21.
+SPI2 uses GPIO 40 to 45: MISO on 40, MOSI on 41, SCLK on 42 and chip
+selects CE0, CE1 and CE2 on 43, 44 and 45; it is not on the 40-pin header.
+SCLK, MOSI and MISO are checked at attach, and the pin of a chip select at
+the first transfer to it, which fails with
+.Er EIO
+if the pin is not on alt4.
+After setting the pins, unload and load the module again.
+.Ss Sharing the auxiliary block
+The mini UART, SPI1 and SPI2 share the block's enable word
+.Pq AUX_ENABLES .
+The driver reads it, sets only its own controller's bit, and writes it back,
+under a lock shared by both controllers.
+It never touches the mini UART's bit or AUX_IRQ.
+At unload it clears its bit only if it was the one that set it, so a
+controller that was already enabled stays enabled.
+The driver maps its own 0x40-byte window and the four bytes of AUX_ENABLES
+as a shared resource, so it can be loaded beside the mini UART driver.
+.Sh HARDWARE
+The
+.Nm
+driver is meant for the Raspberry Pi 4 Model B, the Raspberry Pi Zero 2 W
+and the Raspberry Pi 3 Model B.
+SPI2 is not routed to the 40-pin header.
+.Sh LOADER TUNABLES
+.Bl -tag -width "hw.rpiauxspi.coreHz"
+.It Va hw.rpiauxspi.coreHz
+System clock rate in Hz that the divider assumes.
+0 (the default) asks the firmware for the CORE clock rate at each transfer
+that may sleep; a transfer with
+.Dv SPI_FLAG_NO_SLEEP
+uses the last rate known.
+Settable at run time too.
+.El
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "hw.rpiauxspi.coreHz"
+.It Va hw.rpiauxspi.coreHz
+(read-write, integer)
+See the loader tunable.
+.El
+.Sh SEE ALSO
+.Xr spibus 4 ,
+.Xr spigen 4 ,
+.Xr loader.conf 5 ,
+.Xr gpioctl 8 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+Register facts come from the BCM2835 ARM Peripherals datasheet.
+The datasheet disagrees with itself on the data register offsets and on the
+layout of the status register; the driver follows the register
+descriptions and uses only the status fields that do not overlap.
+That the CORE clock the firmware reports is the clock the datasheet calls
+the system clock, that the clock-in and clock-out edges refer to the clock
+after inversion, and which chip select pin each bit of the pattern drives,
+are not checked on a board.
+The first run on a board is a loop-back of MOSI to MISO.
+.Pp
+If the firmware changes the core clock with load, which was not checked,
+the SPI clock follows it; set
+.Va hw.rpiauxspi.coreHz
+to the rate the firmware holds if a steady SPI clock matters.
+.Pp
+Only the device tree nodes of the Pi 4 were read; the Zero 2 W and the
+Pi 3 B are assumed to have the same ones.
+.Pp
+The module depends on
+.Dq spibus .

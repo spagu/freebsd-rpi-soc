@@ -41,7 +41,8 @@ for f in common/rpisoc_board rpitemp/rpitemp_conv rpitemp/rpitemp_hw \
     rpipower/rpipower_dom rpipower/rpipower_prop rpigio/rpigio_rule \
     rpiclk/rpiclk_calc rpiclk/rpiclk_hw \
     rpibscs/rpibscs_ring rpibscs/rpibscs_hw rpibscs/rpibscs_pin \
-    rpibscs/rpibscs_ranges; do
+    rpibscs/rpibscs_ranges \
+    rpiauxspi/rpiauxspi_hw; do
 	# shellcheck disable=SC2086
 	$cc $opts -D_KERNEL -DKLD_MODULE -nostdinc -ffreestanding -fsyntax-only \
 	    -std=gnu17 -Werror -Wall -Wstrict-prototypes -Wmissing-prototypes \
