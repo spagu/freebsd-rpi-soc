@@ -414,6 +414,8 @@ Files: `rpipmic_conv.[ch]` (kernel-independent: register allow-list, address and
 
 On-board check **[U]**, only after the owner has enabled an I2C controller in `config.txt` and says which bus: with `hw.rpipmic.enable=1` and `hw.rpipmic.bus=<unit>`, `kldload ./driver/rpipmic/rpipmic.ko`; expect one attach line with the temperature code, or one `no answer` line and no device. Then `sysctl dev.rpipmic.0` three times a few seconds apart: `temperature` near the SoC temperature plus a few degrees, `an0` and `an1` stable. 20 load and unload cycles with the firmware's own readings (`vcprop gencmd measure_temp pmic`) unchanged. Which bus, and whether the firmware tolerates a second master, are the open points.
 
+Measured on the Pi 3 B **[M]**, which has no PMIC address in its profile and has `iicbus0` from `dtparam=i2c_arm=on`: the module builds on the board with `-Werror`, and no symbol is missing from the kernel. Without `hw.rpipmic.enable` it adds no child and passes 20 of 20 load cycles. With `hw.rpipmic.enable=1` it also adds no child, because the profile has no address, so nothing is sent on the bus. Wi-Fi stayed associated.
+
 ## Why rpiwdog and rpirng carry their own register code
 
 The tree already has drivers for both kinds of block: `bcmwd` (`bcm2835_wdog.c`) and `bcmrng` (`bcm2835_rng.c`). Both are linked into GENERIC **[R]** (`sys/conf/files.arm64`). They attach only from a device tree, and their functions are static, so on the ACPI-booted Pi 5 nothing attaches **[M]**. A loadable module cannot reuse that code without a change in the tree. The tree change that would let these modules become attachments is in the backlog: export the register code behind a small interface and add an attachment that does not need a device tree.
