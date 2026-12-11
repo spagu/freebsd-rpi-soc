@@ -89,6 +89,17 @@ Rebuild the modules (`make clean && make modules && make install`) when the kern
 
 Patches for the FreeBSD tree that would let `rpiwdog` and `rpirng` reuse `bcmwd` and `bcmrng`: [patches/README.md](patches/README.md). Sysctls, attachment paths, the on-board test scripts and what is still unverified: [docs/modules.md](docs/modules.md). Measurement and sources: [docs/background.md](docs/background.md). Steps: [docs/plan.md](docs/plan.md).
 
+## Install from the freebsd-rpi package repository
+
+The modules of this repository are also built as the package `freebsd-rpi-soc-kmod` in the signed pkg repository of [freebsd-rpi](https://github.com/spagu/freebsd-rpi), for `FreeBSD:15:aarch64` (`kmods_<minor>` per FreeBSD minor release). On a freebsd-rpi image the repository is already configured; update the drivers, and only them, with:
+
+```sh
+freebsd-rpi-update -n    # dry run
+freebsd-rpi-update       # upgrade, kldxref, names loaded modules that need a reload
+```
+
+On another system, copy `freebsd-rpi.conf` and the public key from the freebsd-rpi repository (`files/pkg/`, `files/keys/`; see docs/BUILD.md there), then `pkg install freebsd-rpi-soc-kmod`. The package kernel must match the release the modules were built for.
+
 ## Licence
 
 BSD-2-Clause, see [LICENSE](LICENSE).
