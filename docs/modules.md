@@ -1,6 +1,6 @@
 # Modules
 
-Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. The first five modules build and have been loaded (`rpigio` is described in its own section): the Pi 5 ran `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` (phases 0 to 3), the Zero 2 W and the Pi 4 ran `rpitemp` and `rpipower` (phases 4 and 5).
+Marks as in [background.md](background.md): **[M]** measured on a board, **[R]** read in a named source, **[U]** unverified, with the check that would settle it. The first five modules build and have been loaded (`rpigio` and `rpiclk` are described in their own sections; `rpiclk` has host tests only): the Pi 5 ran `rpitemp`, `rpifreq`, `rpiwdog` and `rpirng` (phases 0 to 3), the Zero 2 W and the Pi 4 ran `rpitemp` and `rpipower` (phases 4 and 5).
 
 ## Layout
 
@@ -14,11 +14,12 @@ Marks as in [background.md](background.md): **[M]** measured on a board, **[R]**
 | `driver/rpirng/` | hardware RNG, Pi 5 |
 | `driver/rpipower/` | power domains, Pi 4 and Zero 2 W |
 | `driver/rpigio/` | GIO bank 0 as gpio(4): WL_ON and BT_ON, Pi 5 |
+| `driver/rpiclk/` | general-purpose clocks GPCLK0-2, Pi 4, Zero 2 W and Pi 3 B |
 | `man/` | a section 4 manual page per module |
 | `tools/` | on-board test scripts, one per phase of the [plan](plan.md); `vcprop`, a read-only firmware property probe |
 | `tests/` | host tests of every kernel-independent file and of the `tools/` scripts |
 
-Each module compiles the two common files into itself. Kernel-independent code sits in its own files (`*_conv`, `*_hw`, `*_prop`, `*_levels`, `*_mbox_hw`, `*_dom`) that build on any host; the kernel files only glue them to newbus, sysctl, cpufreq(4), watchdog(9), random(4) and the firmware driver.
+Each module compiles the two common files into itself. Kernel-independent code sits in its own files (`*_conv`, `*_hw`, `*_prop`, `*_levels`, `*_mbox_hw`, `*_dom`, `*_calc`) that build on any host; the kernel files only glue them to newbus, sysctl, cpufreq(4), watchdog(9), random(4) and the firmware driver.
 
 ## Board profiles
 
@@ -39,6 +40,7 @@ Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbe
 - `rpitemp` reads the coefficients from the board's device tree itself, so the profile values are only a fallback.
 - Pi 3 B **[M]**: `rpitemp` attaches with the device tree's coefficients; against the firmware's `dev.cpu.0.temperature` −1.6 to +1.7 °C, mean +0.06 °C over 1000 samples, 20 of 20 load and unload cycles, hence a default tolerance of 2.0 °C in `phase4-temp-vs-fw.sh`. `rpipower` attaches with 9 domains (`sdcard` and `usb` on), 20 of 20 cycles unchanged; the firmware refuses a switch of `i2c0` (`EIO`). `vcprop`: ids 0 to 10 known (0 and 3 on), 11 to 20 absent, firmware revision `0x6414467a`, the Zero 2 W's; `vcprop unknown` exits 3. `rpiwdog` and `rpirng` refuse with ENXIO, the tree's `bcmwd` and `bcmrng` being attached; `rpifreq` loads without attaching, the tree's `bcm2835_cpufreq` covers the board. Raw `SET_POWER_STATE` with read-back switched `id9` on (request 3) and off (request 0), 4 of 4 cycles with `powerd` stopped, the mailbox and the network answering after each, so the profile offers it (`0x3ff`, 10 domains); through the module `phase5-power.sh --toggle` (default `id9`) ends `outcome=switched`, 16 of 16, 3 of 3 runs, and the read-only run 7 of 7. `id10` exists but its switch-off was not tried, since it stalls the Pi 4 mailbox, so it stays out.
 - Each profile also carries `powerIdMask`, the firmware device ids `rpipower` asks about: `0x7ff` (ids 0 to 10) on the Zero 2 W, `0x3ff` (ids 0 to 9) on the Pi 4, `0x3ff` (ids 0 to 9) on the Pi 3 B, 0 on the Pi 5, where `rpipower` does not attach.
+- Each profile carries `gpclk`, the clock sources `rpiclk` knows: oscillator 54 MHz on the Pi 4, 19.2 MHz on the Zero 2 W and the Pi 3 B (device tree `clk-osc`, **[R]**), PLLD 500 MHz on the Zero 2 W and the Pi 3 B only, 0 (not offered) on the Pi 4, and `oscHz` 0 on the Pi 5, where `rpiclk` does not attach (see [rpiclk](#rpiclk)).
 
 Pi 5 block addresses **[M]**, read with `dtc -I dtb` from the device tree the Pi 5's firmware leaves on the boot partition. The `soc` bus maps `0x7c000000` to `0x10_7c000000`, and each node's `reg` plus that offset gives the profile's address. The FreeBSD tree, the UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) and the ACPI tables describe none of them.
 
@@ -248,6 +250,35 @@ Measured on the Pi 5 **[M]**: the module builds with `-Werror` and no warning an
 - A store to pin 29 in check mode fails with `EIO` **[M]**.
 - [U] Whether the BT_ON line actually reaches the Bluetooth radio (only the register read-back was observed, not the radio), whether the firmware ever writes this bank, and the meaning of the other direction bits.
 - Not run: any store to `WL_ON`, since Wi-Fi is the board's only link.
+## rpiclk
+
+The three general-purpose clock generators GPCLK0-2 of the BCM2835 family (Pi 3 B, Zero 2 W, Pi 4), issue #2. The tree has no driver for them: `bcm2835_clkman` drives the clock manager for the PWM clock only and refuses every other unit **[R]** (`sys/arm/broadcom/bcm2835/bcm2835_clkman.c`, `bcm2835_clkman_set_frequency`). The module has host tests only; it has not been loaded on a board **[U]**.
+
+- Registers **[R]** (Broadcom "BCM2835 ARM Peripherals" section 6.3, "BCM2711 ARM Peripherals" section 5.4): `CM_GP0CTL` at clock manager offset `0x70`, `CM_GP0DIV` `0x74`, GP1 `0x78`/`0x7c`, GP2 `0x80`/`0x84`; password `0x5a` in bits 31:24; `CTL`: MASH 10:9, FLIP 8, BUSY 7, KILL 5, ENAB 4, SRC 3:0 (0 gnd, 1 oscillator, 2 and 3 test, 4 PLLA, 5 PLLC, 6 PLLD, 7 HDMI aux, 8-15 gnd); `DIV`: DIVI 23:12, DIVF 11:0 in 1/1024. The datasheets: SRC, MASH and DIV are not changed while BUSY=1, and SRC and MASH not in the write that asserts ENAB; ENAB stops the clock without glitches and BUSY drops when the last cycle ends; KILL is test and debug only. The same offsets are named in `bcm2835_clkman.h` (`BCM_GPIO0_CLKSRC` `0x70` and so on) **[R]**.
+- The sequence (`rpiclk_hw.c`): clear ENAB keeping SRC, MASH and FLIP, wait for BUSY=0 (100 polls of 100 us, then `ETIMEDOUT`; the datasheet gives no stop time **[U]**, check: BUSY on a board at the slowest divider, DIVI 4095 of the oscillator, one cycle about 0.2 ms), write DIV, write CTL without ENAB, set ENAB, wait for BUSY=1. KILL is never written. Only the six GP registers are read or written; the PWM clock at `0xa0` and every other unit are not.
+- MASH rules **[R]** (table "Effect of MASH Filter on Frequency"): minimum DIVI 1, 2, 3, 5 for 0 to 3 stages; with MASH on the output spreads and "the user must ensure that the module is not exposed to frequencies higher than 25MHz". The highest frequency is source / (DIVI - 0, 0, 1, 3) for 1, 2, 3 stages; the BCM2835 print has the min and max columns swapped, the BCM2711 print and the worked example (650 MHz, DIVI 35: 20.31 MHz at 3 stages) agree with this form, and the host tests use that example. The module refuses MASH settings above 25 MHz (`ERANGE`); integer division is not limited to 25 MHz (the datasheet's operating maximum is about 125 MHz, which the module does not check).
+- Sources: the oscillator is the device tree's `clk-osc`, 19.2 MHz in `bcm283x.dtsi` and 54 MHz in `bcm2711.dtsi` **[R]**. PLLD is 500 MHz on the BCM2835 family because `bcm2835_clkman` divides 500 MHz to get the PWM clock from source 6 **[R]**; that the GPCLK sees the same PLLD output is **[U]** (check: a frequency counter on the pin with `source=plld`), and for the BCM2711 the figure is not known, so the Pi 4 profile offers the oscillator only. PLLA, PLLC and HDMI are set by the firmware, their rates are unknown, and they are shown but not selectable.
+- Coexistence with `bcm2835_clkman`: it allocates the whole `reg` range of the `cprman` node (`0x7e101000`, size `0x2000`) as an active bus resource without `RF_SHAREABLE` **[R]**, so a second bus allocation of any part of it would fail. `rpiclk` therefore does not use the resource manager: `rpiclk_fdt.c` reads the node's `reg` and the parent's `ranges` and `#address-cells`/`#size-cells` and translates `0x7e101070` (child bus address) to the CPU physical address (tested on the host with the BCM2835 and BCM2711 `ranges` forms), then maps it with `rpisocMap()`, the way the other modules map blocks by address. `bcm2835_clkman` writes only the PWM unit at `0xa0` **[R]**, so the registers do not overlap. The mapping is one page, of which only `0x70` to `0x87` are accessed. Whether the second mapping is accepted by the kernel on a board is **[U]** (check: `kldload rpiclk` attaches, `dmesg` is clean, and `bcm2835_pwm` still sets its clock).
+- Attachment: `identify` adds a child of `simplebus` when the profile has an oscillator (`gpclk.oscHz`, 0 on the Pi 5) and a `cprman` node (`brcm,bcm2711-cprman`, `brcm,bcm2835-cprman`, `broadcom,bcm2835-cprman`) is in the device tree. It does not depend on `bcm2835_clkman` being attached.
+- Interface: sysctl, not a `clk(9)` provider. Nothing in the tree consumes a GPCLK as a `clk` and a provider needs the clock framework's own `clknode` structures and a consumer to be of use, while the scope is "put a clock on a pin from userland", which sysctl covers with one node per unit. A provider is a later addition if a consumer appears.
+- Control: read only unless the loader tunable `hw.rpiclk.allow_control=1` (`EPERM` otherwise). The registers are the state: reads ask them, a write changes them. Attach writes nothing and remembers each unit's configuration; unload writes back the remembered configuration of every unit the module changed (so a clock the module enabled is disabled again; a unit left alone is not written), and fails if that cannot be done, leaving the module loaded.
+- Pins are not set by the module: `dev.gpio.N.pin.P.function` is read-write in `bcm2835_gpio.c` **[R]**. Pins **[R]** (BCM2835 table "GPIO Alternative function select register", BCM2711 section 5.3): GPIO4 alt0 GPCLK0 (header pin 7), GPIO5 alt0 GPCLK1 (pin 29), GPIO6 alt0 GPCLK2 (pin 31), GPIO20 and 21 alt5 GPCLK0 and 1 (pins 38, 40).
+- Not FM: FM broadcast frequencies are above the datasheet limit.
+
+| Sysctl / tunable | Meaning |
+| --- | --- |
+| `hw.rpiclk.allow_control` | loader tunable, 1 allows writes; default 0 |
+| `dev.rpiclk.0.board` | the board profile's name |
+| `dev.rpiclk.0.gpN.source` | read `gnd`, `osc`, `testdebug0/1`, `plla`, `pllc`, `plld`, `hdmi`; write `osc` or `plld` |
+| `dev.rpiclk.0.gpN.mash` | 0 to 3 |
+| `dev.rpiclk.0.gpN.rate` | average Hz from the registers; write picks DIVI and DIVF for the nearest rate (`EINVAL`, `ERANGE` as the man page lists) |
+| `dev.rpiclk.0.gpN.enable` | 1 when ENAB is set; write 0 or 1 |
+| `dev.rpiclk.0.gpN.divi`, `.divf`, `.busy` | read only |
+
+Host tests (`tests/test_clk.c`, 100% lines and branches of `rpiclk_calc.c` and `rpiclk_hw.c`): the word build and parse, the divider maths against the datasheet's worked table, the 25 MHz rule at its edges, the range translation, and the register sequence on a model of the generator (the order of writes, no write of DIV or SRC and MASH while BUSY is set, ENAB never in the same write as a source change, no KILL, bounded waits, other units untouched).
+
+On-board check, in this order **[U]**: (1) `kldload rpiclk` with the tunable unset: attach message, `sysctl dev.rpiclk.0`, all `enable` 0 or as the firmware left them, nothing written; writes fail with `EPERM`. (2) A second load with the tunable set and `source`, `mash`, `rate` written on a stopped clock, `enable` still 0, `divi` and `divf` as computed. (3) On a GPIO with nothing attached, set the pin function to the clock, `enable=1`, read the frequency with a counter or oscilloscope against `rate`, then `enable=0`. (4) `kldunload rpiclk` after a change: registers as at attach. (5) The PWM clock still works. Not run on any board.
+
 ## Why rpiwdog and rpirng carry their own register code
 
 The tree already has drivers for both kinds of block: `bcmwd` (`bcm2835_wdog.c`) and `bcmrng` (`bcm2835_rng.c`). Both are linked into GENERIC **[R]** (`sys/conf/files.arm64`). They attach only from a device tree, and their functions are static, so on the ACPI-booted Pi 5 nothing attaches **[M]**. A loadable module cannot reuse that code without a change in the tree. The tree change that would let these modules become attachments is in the backlog: export the register code behind a small interface and add an attachment that does not need a device tree.

@@ -1,0 +1,193 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 spagu
+.\"
+.Dd December 11, 2026
+.Dt RPICLK 4
+.Os
+.Sh NAME
+.Nm rpiclk
+.Nd Raspberry Pi 4, 3 B and Zero 2 W general-purpose clocks GPCLK0 to GPCLK2
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following lines in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+rpiclk_load="YES"
+hw.rpiclk.allow_control="1"
+.Ed
+.Pp
+To load it by hand, read only:
+.Dl kldload rpiclk
+.Pp
+or with control allowed:
+.Dl kenv hw.rpiclk.allow_control=1 && kldload rpiclk
+.Sh DESCRIPTION
+The
+.Nm
+driver shows and sets the three general-purpose clock generators GPCLK0,
+GPCLK1 and GPCLK2 of the BCM2835 family, so that a clock can be put on a
+header pin.
+The kernel has no driver for them:
+.Dq bcm2835_clkman
+drives the clock manager for the PWM clock only.
+.Pp
+The driver touches only the registers CM_GP0CTL, CM_GP0DIV, CM_GP1CTL,
+CM_GP1DIV, CM_GP2CTL and CM_GP2DIV, 24 bytes at offset 0x70 of the clock
+manager.
+It never touches the PWM clock or any other clock manager unit, and it
+does not take the clock manager's memory range from
+.Dq bcm2835_clkman :
+it finds the physical address of its registers from the device tree and
+maps them by address, so the two drivers do not compete for the range.
+.Pp
+The driver does not set pin functions.
+Put the clock on a pin from userland with the read-write sysctl
+.Va dev.gpio.N.pin.P.function ,
+for example GPIO4, alternate function 0, for GPCLK0.
+Which pin carries which clock is in the Broadcom peripherals documents.
+.Pp
+Every unit has a source, a MASH stage count and a divisor, DIVI and DIVF in
+1/1024.
+The source may be the oscillator
+.Dq osc
+or, on the Zero 2 W and the Pi 3 B only,
+.Dq plld .
+The other sources are set by the firmware and their rate is not known to
+the driver, so they can be read but not selected.
+A write follows the datasheet: the clock is stopped, the driver waits for
+BUSY to drop (at most 10 milliseconds, then
+.Er ETIMEDOUT ) ,
+the divisor and the source are written, and only then ENAB is set.
+SRC, MASH and DIV are never changed while BUSY is set.
+KILL, which the datasheet marks as test and debug only, is never used.
+.Pp
+With MASH on, the output spreads around the requested frequency and the
+datasheet requires that the module is not exposed to frequencies above
+25 MHz; DIVI also has a minimum (2, 3 and 5 for 1, 2 and 3 stages).
+The driver refuses a MASH setting whose highest frequency, source divided
+by DIVI less 0, 1 or 3 for 1, 2 or 3 stages, exceeds 25 MHz.
+Integer division (MASH 0) is limited by the datasheet's operating limit of
+about 125 MHz only, which the driver does not enforce beyond DIVI 1.
+.Pp
+Changing anything needs
+.Va hw.rpiclk.allow_control
+set to 1.
+By default the module is read only.
+Unloading the module puts back every unit the module changed to what attach
+found, so a clock the module enabled is disabled again; a unit it did not
+change is never written.
+.Sh HARDWARE
+The
+.Nm
+driver supports the Raspberry Pi 4 Model B, the Raspberry Pi 3 Model B and
+the Raspberry Pi Zero 2 W.
+It does not attach on the Raspberry Pi 5.
+.Sh LOADER TUNABLES
+.Bl -tag -width "hw.rpiclk.allow_control"
+.It Va hw.rpiclk.allow_control
+(integer, default 0)
+Set to 1 to let the
+.Va source ,
+.Va mash ,
+.Va rate
+and
+.Va enable
+sysctls write.
+.El
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "dev.rpiclk.0.gpN.source"
+.It Va hw.rpiclk.allow_control
+(read-only, integer)
+The tunable above.
+.It Va dev.rpiclk.0.board
+(read-only, string)
+The board profile in use.
+.It Va dev.rpiclk.0.gp Ns Ar N Ns Va .source
+(read-write, string)
+Reads the source of unit
+.Ar N
+(0 to 2) as
+.Dq gnd ,
+.Dq osc ,
+.Dq testdebug0 ,
+.Dq testdebug1 ,
+.Dq plla ,
+.Dq pllc ,
+.Dq plld
+or
+.Dq hdmi .
+Writes
+.Dq osc
+or
+.Dq plld ;
+the latter fails with
+.Er EINVAL
+on the Pi 4, where its rate is not known.
+.It Va dev.rpiclk.0.gp Ns Ar N Ns Va .mash
+(read-write, unsigned integer)
+The MASH stage count, 0 to 3.
+.It Va dev.rpiclk.0.gp Ns Ar N Ns Va .rate
+(read-write, unsigned integer)
+The average output frequency in Hz computed from the registers and the
+source; 0 when the rate of the source is not known.
+A write sets DIVI and DIVF for the nearest rate at the present source and
+MASH count.
+Set the source and the MASH count first.
+.It Va dev.rpiclk.0.gp Ns Ar N Ns Va .enable
+(read-write, unsigned integer)
+1 when ENAB is set.
+Writing 1 checks the whole setting, then starts the clock.
+.It Va dev.rpiclk.0.gp Ns Ar N Ns Va .divi , Va .divf , Va .busy
+(read-only, unsigned integer)
+The divisor parts and the BUSY flag as read from the registers.
+.El
+.Pp
+Writes fail with
+.Er EPERM
+unless
+.Va hw.rpiclk.allow_control
+is 1,
+.Er EINVAL
+for a source not offered, an unknown source rate, a MASH count above 3, a
+DIVI below the MASH minimum or a rate of 0, and
+.Er ERANGE
+for a DIVI above 4095 and for a MASH setting above 25 MHz.
+Setting the source, the MASH count or the rate on a stopped clock only
+writes the registers; the divisor is checked when the clock is enabled.
+On a running clock a write stops it, sets it and starts it again, which
+interrupts the output.
+.Sh SEE ALSO
+.Xr gpio 4 ,
+.Xr rpifreq 4 ,
+.Xr rpipower 4 ,
+.Xr loader.conf 5 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in the
+.Pa freebsd-rpi-soc
+project in 2026.
+.Sh AUTHORS
+The
+.Nm
+driver was written by
+.An spagu .
+.Sh CAVEATS
+The datasheet's maximum is about 125 MHz at 1.2 V and falls with a heavy
+or capacitive load on the pin.
+FM broadcast frequencies are outside the datasheet limit and are not
+supported.
+.Pp
+The oscillator rate is that of the board's device tree, 19.2 MHz on the
+Zero 2 W and the Pi 3 B and 54 MHz on the Pi 4.
+The PLLD rate, 500 MHz, is the figure
+.Dq bcm2835_clkman
+uses for the PWM clock; it is not verified on the board that the output
+follows the rate shown.
+The module has not yet been loaded on a board.
+.Pp
+Another owner of the same clock, for example the firmware or a program
+writing the registers directly, is not noticed: the driver reads the
+registers on every access and changes them only when asked.

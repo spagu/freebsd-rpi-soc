@@ -82,6 +82,18 @@ struct rpisocGioProfile {
 };
 
 /*
+ * The general-purpose clocks (rpiclk) take their sources from the clock
+ * manager: oscHz is the oscillator, plldHz the PLLD per-clock output
+ * (0: not known on this board, so the source is not offered).  oscHz 0:
+ * no GPCLK on this board.  The other PLLs and the HDMI source are set
+ * by the firmware and not known here.
+ */
+struct rpisocGpclkProfile {
+	uint32_t	oscHz;
+	uint32_t	plldHz;
+};
+
+/*
  * A physical address of 0 means the block is not reached by address on
  * this board: the device tree attaches the tree's own driver instead.
  */
@@ -96,6 +108,7 @@ struct rpisocProfile {
 	uint64_t		mboxBase;	/* VideoCore mailbox */
 	struct rpisocDmaWindow	mboxDma;	/* buffers handed to it */
 	struct rpisocGioProfile	gio;		/* GIO bank 0 (rpigio) */
+	struct rpisocGpclkProfile gpclk;	/* GPCLK0-2 (rpiclk) */
 	bool			mboxClientOn;	/* own client on by default */
 	uint32_t		powerIdMask;	/* firmware power devices, bit = id */
 };

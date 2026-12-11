@@ -24,9 +24,10 @@ State: five modules written, host-tested, built on all three boards and loaded o
 | watchdog | Pi 5 | attachment of the existing driver, if the block is the same |
 | hardware RNG | Pi 5 | attachment of the existing driver, if the block is the same |
 | power domains | Pi 4, Zero 2 W | new driver, standing alone: the tree has no power domain framework |
+| GPCLK0-2 | Pi 4, Zero 2 W, Pi 3 B | new driver (issue #2): sysctl per clock, read only by default; host-tested, not yet loaded on a board |
 | GIO bank 0 (WL_ON, BT_ON) | Pi 5 | new driver: the bank as gpio(4), one owner for the consumers that each mapped it (issue #1); run on the Pi 5: BT_ON switched to output and cycled, 20 of 20 load cycles ([modules.md](modules.md)) |
 
-Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio`, with shared profiles in `driver/common`.
+Module names: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio`, `rpiclk`, with shared profiles in `driver/common`.
 
 ## Order of work
 
