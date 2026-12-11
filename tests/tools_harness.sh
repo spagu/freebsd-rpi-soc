@@ -46,18 +46,22 @@ if [ "$1" = -n ]; then
 	cat "$S/val/$oid"
 	exit 0
 fi
-case "$1" in
-*=*)
-	oid=${1%%=*}
+# one or more OID=VALUE, as the real sysctl takes them
+[ $# -gt 0 ] || exit 1
+for a in "$@"; do
+	case "$a" in
+	*=*) ;;
+	*) exit 1 ;;
+	esac
+	oid=${a%%=*}
 	[ ! -f "$S/setfail/$oid" ] || { cat "$S/setfail/$oid" >&2; exit 1; }
 	if [ ! -f "$S/noset/$oid" ]; then
-		echo "${1#*=}" >"$S/val/$oid"
+		echo "${a#*=}" >"$S/val/$oid"
 		# a domain's enable also moves its state
-		case "$oid" in *.enable) echo "${1#*=}" >"$S/val/${oid%.enable}.state" ;; esac
+		case "$oid" in *.enable) echo "${a#*=}" >"$S/val/${oid%.enable}.state" ;; esac
 	fi
-	exit 0 ;;
-esac
-exit 1
+done
+exit 0
 EOF2
 
 stub kldload <<'EOF2'
@@ -91,6 +95,10 @@ if [ "$1" = rpipower ] && [ ! -f "$S/power.norestore" ]; then
 		[ -f "$f" ] && cp "$f" "$S/val/dev.rpipower.0.domain.$(basename "$f").state"
 	done
 fi
+# restore.MOD/OID: what a module writes back on unload (rpiclk)
+for f in "$S/restore.$1"/*; do
+	[ -f "$f" ] && cp "$f" "$S/val/$(basename "$f")"
+done
 rm -f "$S/loaded/$1"
 EOF2
 
@@ -150,6 +158,34 @@ EOF2
 stub devinfo <<'EOF2'
 [ ! -f "$S/devinfofail" ] || exit 1
 cat "$S/devinfo.out"
+# devinfo.late: an extra line once rpiauxspi was loaded twice or more
+if [ -f "$S/devinfo.late" ] && [ "$(grep -c '^kldload .*rpiauxspi' "$S/calls")" -ge 2 ]; then
+	cat "$S/devinfo.late"
+fi
+EOF2
+
+# ofwdump -P status NODE: prints $S/ofw.status, fails when there is no file
+stub ofwdump <<'EOF2'
+echo "ofwdump $*" >>"$S/calls"
+[ -f "$S/ofw.status" ] || exit 1
+cat "$S/ofw.status"
+EOF2
+
+# spi -f DEV -m MODE -s SPEED -C "hex" -v: prints the command bytes back the
+# way spi(8) is expected to, unless $S/spi.mode.N holds another answer
+stub spi <<'EOF2'
+echo "spi $*" >>"$S/calls"
+while [ $# -gt 0 ]; do
+	case "$1" in -m) m=$2 ;; -C) c=$2 ;; esac
+	shift
+done
+[ ! -f "$S/spi.fail" ] || exit 1
+if [ -f "$S/spi.mode.$m" ]; then c=$(cat "$S/spi.mode.$m"); fi
+echo "Output Command Bytes: $c"
+if [ -f "$S/spi.fmt0x" ]; then
+	c=$(printf '%s\n' "$c" | sed 's/\([0-9a-f][0-9a-f]\)/0x\1/g' | tr a-f A-F)
+fi
+echo "Input Command Bytes: $c"
 EOF2
 
 stub service <<'EOF2'
@@ -241,7 +277,7 @@ rc=0
 runTool() {
 	script=$1
 	shift
-	PATH="$work/bin:$PATH" sh "$tools/$script" "$@" >"$work/out" 2>&1
+	PATH="$work/bin:$PATH" sh "$tools/$script" "$@" >"$work/out" 2>&1 </dev/null
 	rc=$?
 }
 
