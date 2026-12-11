@@ -14,8 +14,10 @@ INSTALL ?=	install
 # Userland probe of /dev/vcio (tools/vcprop.c); runs as root on a board
 # with the firmware mailbox, builds anywhere with a C compiler.
 CC ?=		cc
-VCPROP_SRCS =	tools/vcprop.c tools/vcprop_msg.c driver/rpifreq/rpifreq_prop.c
-VCPROP_HDRS =	tools/vcprop_msg.h driver/rpifreq/rpifreq_prop.h \
+VCPROP_SRCS =	tools/vcprop.c tools/vcprop_msg.c tools/vcprop_gencmd.c \
+		tools/vcprop_throttled.c driver/rpifreq/rpifreq_prop.c
+VCPROP_HDRS =	tools/vcprop_msg.h tools/vcprop_gencmd.h \
+		tools/vcprop_throttled.h driver/rpifreq/rpifreq_prop.h \
 		driver/rpipower/rpipower_prop.h
 
 # Rebuilds linker.hints after uninstall; skipped when it is not on PATH.
@@ -29,7 +31,7 @@ help:
 	@echo "make install       install the modules to DESTDIR$(KMODDIR) and the man pages to DESTDIR$(MANDIR) (FreeBSD, after make modules)"
 	@echo "make uninstall      remove what make install put there"
 	@echo "make shellcheck     shellcheck -x -s sh on tools/*.sh; fails on findings"
-	@echo "make vcprop         build tools/vcprop, a read-only firmware property probe through /dev/vcio"
+	@echo "make vcprop         build tools/vcprop, a read-only firmware property probe through /dev/vcio, also gencmd"
 	@echo "make man-lint      mandoc -T lint -W warning on man/*.4"
 	@echo "make clean          remove build and test output"
 	@echo "modules: $(MODULES)"

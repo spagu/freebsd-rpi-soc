@@ -65,7 +65,7 @@ make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
 make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall (reruns kldxref on /boot/modules, KLDXREF= to override)
 make man-lint    # mandoc lint of man/*.4
 make shellcheck  # shellcheck -x -s sh on tools/*.sh
-make vcprop      # tools/vcprop: read-only firmware property probe through /dev/vcio (FreeBSD); also board serial, MAC, model, revision and customer OTP
+make vcprop      # tools/vcprop: read-only firmware property probe through /dev/vcio (FreeBSD); also board serial, MAC, model, revision and customer OTP, and `vcprop gencmd <command>` (read-only firmware commands such as `get_throttled`, `pmic_read_adc`, `measure_temp pmic` over tag `0x00030080`, **[U]** until run on a board)
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
 

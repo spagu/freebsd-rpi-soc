@@ -126,8 +126,8 @@ int vcpropFormat(const struct vcpropReply *rp, char *out, size_t outLen);
 int vcpropDescribe(const struct vcpropReply *rp, char *out, size_t outLen);
 
 /*
- * The whole run for `vcprop [-l | unknown | tag [word ...]]` (argv
- * without the program name).  Prints the reply to out, errors to err.
+ * The whole run for `vcprop [-l | unknown | gencmd command | tag [word
+ * ...]]` (argv without the program name; gencmd: vcprop_gencmd.h).  Prints the reply to out, errors to err.
  * Returns the exit status: 0 done, 1 transfer or reply failed, 2 usage,
  * 3 `unknown` refused by the device with EIO.
  */
