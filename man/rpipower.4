@@ -70,6 +70,9 @@ device behind them, so they are named by number.
 On the Zero 2 W the firmware reports both and switches them.
 On the Pi 4 it switches id 9; switching id 10 off there stalled the
 firmware mailbox until the next boot, so id 10 is not offered.
+Reading the domains while
+.Xr powerd 8
+changes the clock through the same mailbox did not stall it.
 .Pp
 Switching is off unless
 .Va hw.rpipower.allow_control
@@ -137,6 +140,7 @@ The time in microseconds the firmware says the power needs to be stable;
 .Xr rpitemp 4 ,
 .Xr rpiwdog 4 ,
 .Xr loader.conf 5 ,
+.Xr powerd 8 ,
 .Xr sysctl 8
 .Sh HISTORY
 The
