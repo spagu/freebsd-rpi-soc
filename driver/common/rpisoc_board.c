@@ -40,8 +40,9 @@
 #define	RPISOC_POWER_IDS_UNNAMED	(RPISOC_POWER_ID9 | (1u << 10))
 
 /*
- * GPCLK sources.  Oscillator: the device tree's clk-osc, 19.2 MHz in
- * bcm283x.dtsi and 54 MHz in bcm2711.dtsi [R].  PLLD per-clock 500 MHz:
+ * GPCLK sources.  Oscillator: the board's clk-osc, 19.2 MHz on the BCM2835
+ * family and 54 MHz on the BCM2711 [U: read clock-frequency of the board's
+ * clk-osc node with ofwdump, or count the pin].  PLLD per-clock 500 MHz:
  * the figure bcm2835_clkman.c divides to get the PWM clock from source 6
  * [R]; kept for the BCM2835 family only, not known for the BCM2711 [U],
  * so the Pi 4 offers the oscillator alone.
