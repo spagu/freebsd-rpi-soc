@@ -39,6 +39,18 @@
 #define	RPISOC_POWER_ID9		(1u << 9)
 #define	RPISOC_POWER_IDS_UNNAMED	(RPISOC_POWER_ID9 | (1u << 10))
 
+/*
+ * GPCLK sources.  Oscillator: the board's clk-osc, 19.2 MHz on the BCM2835
+ * family and 54 MHz on the BCM2711 [U: read clock-frequency of the board's
+ * clk-osc node with ofwdump, or count the pin].  PLLD per-clock 500 MHz:
+ * the figure bcm2835_clkman.c divides to get the PWM clock from source 6
+ * [R]; kept for the BCM2835 family only, not known for the BCM2711 [U],
+ * so the Pi 4 offers the oscillator alone.
+ */
+#define	RPISOC_GPCLK_OSC_2835	19200000u
+#define	RPISOC_GPCLK_OSC_2711	54000000u
+#define	RPISOC_GPCLK_PLLD_2835	500000000u
+
 static const struct rpisocProfile rpisocProfiles[] = {
 	{
 		.board = RPISOC_BOARD_PI5,
@@ -90,6 +102,9 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.offset = 410040,
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
+		.gpclk = {
+			.oscHz = RPISOC_GPCLK_OSC_2711,
+		},
 	},
 	{
 		.board = RPISOC_BOARD_ZERO2W,
@@ -105,6 +120,10 @@ static const struct rpisocProfile rpisocProfiles[] = {
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR |
 		    RPISOC_POWER_IDS_UNNAMED,
+		.gpclk = {
+			.oscHz = RPISOC_GPCLK_OSC_2835,
+			.plldHz = RPISOC_GPCLK_PLLD_2835,
+		},
 	},
 	{
 		/*
@@ -113,6 +132,7 @@ static const struct rpisocProfile rpisocProfiles[] = {
 		 * Id 9 switched on and off cleanly with read-back, 4 of 4,
 		 * the mailbox answering after each [M]; id 10 stays out: its
 		 * switch-off stalls the Pi 4 mailbox and is not tried here.
+		 * Same oscillator and PLLD figures as the Zero 2 W [R].
 		 */
 		.board = RPISOC_BOARD_PI3,
 		.name = "Raspberry Pi 3 Model B",
@@ -126,6 +146,10 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.offset = 412000,
 		},
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR | RPISOC_POWER_ID9,
+		.gpclk = {
+			.oscHz = RPISOC_GPCLK_OSC_2835,
+			.plldHz = RPISOC_GPCLK_PLLD_2835,
+		},
 	},
 };
 
