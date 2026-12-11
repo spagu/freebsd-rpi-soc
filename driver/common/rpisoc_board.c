@@ -94,6 +94,25 @@ static const struct rpisocProfile rpisocProfiles[] = {
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR |
 		    RPISOC_POWER_IDS_UNNAMED,
 	},
+	{
+		/*
+		 * The Zero 2 W's SoC (BCM2837): same thermal block and valid
+		 * bit [R: the board's device tree, brcm,bcm2837-thermal].
+		 * Ids 9 and 10 stay out until measured on this board [U].
+		 */
+		.board = RPISOC_BOARD_PI3,
+		.name = "Raspberry Pi 3 Model B",
+		.matchBy = RPISOC_MATCH_FDT,
+		.match = "raspberrypi,3-model-b",
+		.temp = {
+			.reg = 0x04,		/* TSENSSTAT */
+			.validMask = 1u << 10,
+			.codeMask = 0x3ff,
+			.slope = -538,
+			.offset = 412000,
+		},
+		.powerIdMask = RPISOC_POWER_IDS_VENDOR,
+	},
 };
 
 #define	RPISOC_NPROFILES	(sizeof(rpisocProfiles) / sizeof(rpisocProfiles[0]))

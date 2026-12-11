@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Board profile for the Raspberry Pi 3 Model B (`raspberrypi,3-model-b`): the Zero 2 W's BCM2837 temperature layout and `powerIdMask` `0x1ff`, so `rpitemp` and `rpipower` attach there. Host tests at 100%; not run on a Pi 3 B yet.
 - `vcprop unknown`: one explicit probe with tag `0x000f0001`, which no firmware documents (the firmware ignores unknown tags; not a SET), to find out whether it sets the response bit for an unknown tag. Exit 0 and a line when the reply comes back, exit 3 and `EIO` when the device refuses it; every other non-read tag stays refused. `vcprop -l` lists it. On the Zero 2 W it gets `EIO` with `mbox response error` in the kernel log: the firmware fails the whole message, so an unknown tag reaches `rpipower` as `EIO`.
 - `tools/vcprop`: read-only firmware property probe through `/dev/vcio` (`make vcprop`, FreeBSD). Only reading tags are sent; any other tag is refused before the device is opened. Message building and reply checks live in `tools/vcprop_msg.c` (reuses `rpifreqPropBuild()`), host tests at 100%. On the Zero 2 W, `GET_POWER_STATE` for ids 0 to 20: the firmware knows 0 to 10, not 11 to 20.
 - `rpiwdog`: read-only `hw.rpiwdog.ticks_left`, the live WDOG countdown, for patch 0003 check 2. On the Pi 5 it counts down steadily (about 63 000 ticks/s read through the shell, a lower bound); once disarmed the register holds its last value.
@@ -37,6 +38,7 @@ All notable changes to this project will be documented in this file.
 - Kernel build: `NULL`, `UINT32_MAX` and `BUS_SPACE_MAXADDR_32BIT` were undeclared in `rpitemp_conv.c`, `rpifreq_levels.c`, `rpifreq_mbox_hw.c` and `rpifreq_mbox.c`; `rpifreq`, `rpiwdog` and `rpirng` did not generate `ofw_bus_if.h`.
 
 ### Changed
+- `tools/phase5-power.sh --toggle` without a domain: `id9` on the Pi 4 too (it switches there), `i2c0` on the Pi 3 B.
 - `rpipower` Pi 4 profile: `powerIdMask` `0x3ff`, offering `id9`, which switched on and off 4 of 4 times. `id10` stays out: switching it off stalled the Pi 4 firmware mailbox until the next boot, 2 of 2.
 - `rpifreq`: the own mailbox client is on by default in the Pi 5 profile (`mboxClientOn`); `hw.rpifreq.mailbox` defaults to -1 (profile decides), 0 turns it off, and after attach the sysctl reads the value in use. The Pi 4 and Zero 2 W have no mailbox in their profile and cannot turn it on. New `rpisocMboxClientOn()`, host tests at 100%.
 - `rpiwdog`: the mutex is created with `MTX_SYSINIT` at module link, so the sysctl handler can take it during unload; unload clears and unmaps the registers under it.

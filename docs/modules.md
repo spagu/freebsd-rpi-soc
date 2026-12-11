@@ -26,6 +26,7 @@ Each module compiles the two common files into itself. Kernel-independent code s
 | Pi 5 | SMBIOS product `Raspberry Pi 5 Model B` | by physical address | `0x107d542000` + `0x200`, valid bit 16 **[M]** | −550, 450000 **[M]** |
 | Pi 4 | device tree root `raspberrypi,4-model-b` | through the device tree | AVS monitor + `0x200` **[M]**, bits 16 and 10 both set in every sample; which is the valid flag is open **[U]** | −487, 410040 **[M]** |
 | Zero 2 W | device tree root `raspberrypi,model-zero-2-w` | through the device tree | thermal block + `0x04` **[M]**, valid bit 10 **[M]** | −538, 412000 **[M]** |
+| Pi 3 B | device tree root `raspberrypi,3-model-b` | through the device tree | as the Zero 2 W (same BCM2837) **[U]** | −538, 412000 as fallback; the device tree's own when present **[U]** |
 
 Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbers come from:
 
@@ -35,7 +36,8 @@ Temperature in milli-degrees: `offset + slope × (raw & 0x3ff)`. Where the numbe
 - Pi 4 sensor, measured **[M]**: `rpitemp` attaches on `simple_mfd` after `kldload` and reads the AVS monitor register `0x200` through its syscon; coefficients −487, 410040 come from the device tree. Raw 0x106e2 to 0x106e9, codes 723 to 747, bits 16 and 10 set in all 2123 samples. Against the firmware's `dev.cpu.0.temperature`: −1.9 to +2.0 °C, mean +0.03 to +0.07 °C over 1000 samples, 20 of 20 load and unload cycles; under load correlation 0.983 over 1123 samples at 46 to 58 °C. Two back-to-back firmware reads differ by up to 2.5 °C and two `rpitemp` reads by up to 2.4 °C, so the spread is the sensor's own. The profile accepts either bit; the same-board read-to-read spread on the Pi 5 is 3.85 °C over 7 codes.
 - [U] Which of bits 16 and 10 is the valid flag on the Pi 4. Both were set in 900 further samples, at idle and under load, and in the first read after each of 15 loads **[M]**, never one alone, so the profile keeps both in `validMask`. Check: a sample taken before the firmware starts the sensor, which a module loaded after boot cannot reach; a boot-time read (loader or an early-loaded module) could.
 - `rpitemp` reads the coefficients from the board's device tree itself, so the profile values are only a fallback.
-- Each profile also carries `powerIdMask`, the firmware device ids `rpipower` asks about: `0x7ff` (ids 0 to 10) on the Zero 2 W, `0x3ff` (ids 0 to 9) on the Pi 4, 0 on the Pi 5, where `rpipower` does not attach.
+- [U] The Pi 3 B profile is written from the Zero 2 W's, which has the same SoC, and has not run on a Pi 3 B yet. Check: on the board, `rpitemp` against `dev.cpu.0.temperature` (`phase4-temp-vs-fw.sh`), `phase5-power.sh` read-only, `vcprop get_power_state` for ids 0 to 20.
+- Each profile also carries `powerIdMask`, the firmware device ids `rpipower` asks about: `0x7ff` (ids 0 to 10) on the Zero 2 W, `0x3ff` (ids 0 to 9) on the Pi 4, `0x1ff` (ids 0 to 8) on the Pi 3 B until ids 9 and 10 are measured there, 0 on the Pi 5, where `rpipower` does not attach.
 
 Pi 5 block addresses **[M]**, read with `dtc -I dtb` from the device tree the Pi 5's firmware leaves on the boot partition. The `soc` bus maps `0x7c000000` to `0x10_7c000000`, and each node's `reg` plus that offset gives the profile's address. The FreeBSD tree, the UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) and the ACPI tables describe none of them.
 
@@ -252,7 +254,7 @@ POSIX `sh` and `awk` in `tools/`, run as root on the board. Each prints a last l
 | `phase3-rng.sh` | Pi 5 | `rpirng` among the random(4) sources, its counters growing while `/dev/random` is read |
 | `phase3-wdog.sh [--hang]` | Pi 5 | `rpiwdog` armed by `watchdogd -t 8` and disarmed when it stops; `--hang` resets the board and runs only with `RPISOC_OWNER_PRESENT=1` |
 | `phase4-temp-vs-fw.sh` | Pi 4, Zero 2 W | `hw.rpitemp` against the firmware's `dev.cpu.0.temperature`, 1000 samples, 20 cycles; on the Pi 4 which valid bit is set |
-| `phase5-power.sh [--toggle [DOMAIN]]` | Pi 4, Zero 2 W | `rpipower` domains readable and unchanged over 20 load and unload cycles; `--toggle` switches one domain to the opposite state and back (never `sdcard`) with `RPISOC_OWNER_PRESENT=1`. Without DOMAIN it follows `dev.rpipower.0.board`: `id9` on the Zero 2 W, `i2c0` on the Pi 4. `RESULT` ends `outcome=switched`, `refused` (the firmware ignored the switch: `EIO` and the state unchanged; exit 3, no FAILs) or `failed` |
+| `phase5-power.sh [--toggle [DOMAIN]]` | Pi 4, Zero 2 W, Pi 3 B | `rpipower` domains readable and unchanged over 20 load and unload cycles; `--toggle` switches one domain to the opposite state and back (never `sdcard`) with `RPISOC_OWNER_PRESENT=1`. Without DOMAIN it follows `dev.rpipower.0.board`: `id9` on the Zero 2 W and the Pi 4, `i2c0` on the Pi 3 B. `RESULT` ends `outcome=switched`, `refused` (the firmware ignored the switch: `EIO` and the state unchanged; exit 3, no FAILs) or `failed` |
 
 Each script has host tests with stub commands. On boards: phases 0 to 3 ran on the Pi 5, phase 4 and phase 5 on the Zero 2 W and the Pi 4 **[M]**. Phase 4 and phase 5 also ran on the Pi 4 **[M]**. `phase4-temp-vs-fw.sh` takes its default tolerance from `hw.rpitemp.board`: 3.0 °C on the Pi 4, 1.5 °C elsewhere; `RPISOC_TOLERANCE` overrides it and `RESULT` prints `tolerance=`.
 
