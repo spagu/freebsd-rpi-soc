@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Tested
+
+- Pi 4, watchdog countdown rate (patch 0003 check 2), armed with `watchdog -t 8` and read kernel-side through `tools/wdogpeek`: 62 500 ticks/s, not the 65 536 that `bcmwd` and `rpiwdog` assume, 3 of 3 runs, residual 0.3 ticks or less; a timeout runs about 4.9 % longer than requested. `watchdog -t 0` disarmed it every time, no reset. Drivers unchanged; the Pi 5 run is still open.
+
 ## [0.1.0] - 2026-12-11
 
 ### Changed

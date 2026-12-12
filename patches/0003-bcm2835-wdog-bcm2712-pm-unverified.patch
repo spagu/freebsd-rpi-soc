@@ -22,8 +22,11 @@ State: partly checked
   2. Partly done: with the BCM2835 offsets (RSTC +0x1c, WDOG +0x24)
      from the rpiwdog module, RSTC read idle at load, watchdogd -t 8
      armed it, and stopping watchdogd reset the board, 2 of 2 runs.
-     Not done: the same reads compared with a Pi 4, and WDOG read
-     counting down.
+     WDOG reads counting down on the Pi 5 through the shell (about
+     63 000 ticks/s, an upper bound).  On a Pi 4 with bcmwd, read
+     from the kernel side, WDOG counts 62 500 ticks per second, not
+     the 65536 the "sec << 16" conversion assumes, 3 of 3 armed runs.
+     Not done: the same kernel-side rate on the Pi 5.
   3. Not done: a run with this patch applied, on a Pi 5 booted with a
      device tree.
   Send only after 3.  Applies on top of 0001 (and also alone).
