@@ -134,8 +134,11 @@ rpiclkSysctlSet(struct rpiclkUnitSc *u, enum rpiclkField field,
 	default:
 		return (EPERM);		/* divi, divf, busy: read only */
 	}
+	/* No change is never an error: enable=0 on a stopped unit on gnd. */
+	if (!rpiclkNeedsRestore(true, &cur, &cfg))
+		return (0);
 	error = rpiclkCheckChange(rpiclkSysctlSrcHz(sc, cfg.src), &cfg);
-	if (error != 0 || !rpiclkNeedsRestore(true, &cur, &cfg))
+	if (error != 0)
 		return (error);
 	/* Even a failed write may have changed the clock. */
 	u->changed = true;
