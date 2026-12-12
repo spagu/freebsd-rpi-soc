@@ -108,12 +108,16 @@ Registers a cpufreq(4) driver on `cpu0` of the Pi 5, so `dev.cpu.0.freq`, `dev.c
 | `dev.rpifreq.0.throttled.raw`, `.now.<flag>`, `.since_boot.<flag>` | the firmware's `get_throttled`, the same nodes as [`dev.rpipower.0.throttled`](#rpipower) |
 | `dev.rpifreq.0.pmic.temperature` | temperature of the power management chip |
 | `dev.rpifreq.0.pmic.volts.<rail>`, `.amps.<rail>` | voltage in mV and current in mA of each rail the firmware names |
+| `dev.rpifreq.0.board.{model,revision,serial,mac}` | the board's identity, hex digits; `mac` is the wired interface's |
+| `dev.rpifreq.0.board.customer_otp` | the eight customer OTP rows, hex; root only |
 
 #### Firmware measurements (issue #6)
 
 The `throttled` and `pmic` nodes come from three fixed read-only firmware commands, `get_throttled`, `measure_temp pmic` and `pmic_read_adc`, sent through the module's own mailbox client. They exist on the route `mailbox` only, and only for a command the firmware answered at attach; for one it did not, the module logs one line and attaches without those nodes. No command text is reachable from userland. Answers are cached for 1 s, errors too.
 
-The code is `driver/rpifreq/rpifreq_gencmd.c`; the cache and the `throttled` nodes are `driver/common/rpisoc_fwq.[ch]`, shared with `rpipower`, and the answer parsers `driver/common/rpisoc_fwtext.[ch]`, host-tested in `tests/test_fwtext.c`. The module builds for arm64 with `-Werror` **[M]**. It has not run on a Pi 5, and the text of the two PMIC answers is taken from the vendor's description **[U]**; check with `tools/gencmd-check.sh`.
+The `board` strings are the read tags `vcprop` uses on the other boards, sent once at attach (`rpifreq_ident.c`); a tag the firmware does not answer gets no node. `GET_BOARD_MAC` answers 6 bytes and the customer OTP read 40 **[M]** (Pi 2 B firmware).
+
+The code of the measurements is `driver/rpifreq/rpifreq_gencmd.c`; the cache and the `throttled` nodes are `driver/common/rpisoc_fwq.[ch]`, shared with `rpipower`, and the answer parsers `driver/common/rpisoc_fwtext.[ch]`, host-tested in `tests/test_fwtext.c`. The module builds for arm64 with `-Werror` **[M]**. It has not run on a Pi 5, and the text of the two PMIC answers is taken from the vendor's description **[U]**; check with `tools/gencmd-check.sh`.
 
 Measured on the Pi 5 **[M]**:
 
@@ -258,7 +262,7 @@ vcprop gencmd get_throttled             # a read-only firmware command, tag 0x00
   | `get_customer_otp` | `0x00030021` | request `start rows` (rows 1 to 8, start + rows <= 8), value buffer 2 + rows words: start, rows, then the rows; customer rows are OTP rows 36 to 43 on the register map of `raspiotp(7)` |
 
   `vcprop get_customer_otp 0 8` reads all eight rows (value buffer of 10 words, the most `rpifreqPropBuild()` takes). The write side of the OTP, `0x00038021` (program rows, lock with `0xaffe0000`, make unreadable with `0xaffebabe`), and the customer MAC set tag are not in the table and `vcprop` refuses them by number and by name, with host tests **[R]**. The main OTP (`vcgencmd otp_dump`) goes through the firmware's command interface, not a tag of the mailbox page, and a command tag can also write, so it is not offered **[U]**: if the vendor documents a read-only tag for it, add it to the table.
-  - Tool only, no module: the answers do not change and a sysctl would add a module and a Pi 5 mailbox client for four static values. Reading goes through `/dev/vcio` as every other `vcprop` tag.
+  - Reading goes through `/dev/vcio` as every other `vcprop` tag. The Pi 5 has no mailbox device behind it under ACPI; there `rpifreq` [gives the same values](#firmware-measurements-issue-6).
   - Pi 3 B **[M]**: every tag answers with code `0x80000000`. `get_board_serial` equals the serial U-Boot prints (`serial#`); `get_board_mac` equals the `ether` of the wired interface `ue0` (the Wi-Fi interface has its own address); `get_board_revision` is `0xa02082`, the revision of this Pi 3 B; `get_board_model` answers 0; `get_customer_otp 0 8` gives eight zero rows.
   - Pi 4 **[M]**: every tag answers with code `0x80000000`. `get_board_serial` equals the board's recorded serial, `get_board_mac` the `ether` of `genet0` (Wi-Fi has its own), `get_board_revision` is `0xd03114` (a Pi 4 Model B Rev 1.4), `get_board_model` answers 0, `get_customer_otp 0 8` eight zero rows.
   - Pi 2 B **[M]**: every tag answers. Revision `0x00a01041`, model 0, the MAC equals the `ether` of `ue0`, eight zero OTP rows.
@@ -512,7 +516,7 @@ POSIX `sh` and `awk` in `tools/`, run as root on the board. Each prints a last l
 | `phase0-recon.sh BOOT_DIR OUT_DIR` | Pi 5 | read only: PM, RNG, mailbox and firmware nodes of the boot-partition device trees, `_CPC`/`_PSS` in ACPI, firmware device, `/dev/vcio` |
 | `phase1-temp-vs-fan.sh` | Pi 5 | `rpitemp` beside `rp1fan`: 1000 samples within `RPISOC_TOLERANCE` (default 4.0 °C) of the fan module's reading, 20 load and unload cycles, fan running before and after |
 | `phase2-freq.sh [--powerd]` | Pi 5 | `rpifreq` with `rpitemp` beside it: every level set and read back, temperature and a benchmark per level, optionally `powerd` under load |
-| `gencmd-check.sh [-n]` | Pi 5 | the `throttled` and `pmic` nodes of `rpifreq` (#6): present, values in range, 200 reads of every node beside `dev.cpu.0.freq`, 20 load and unload cycles, fan running before and after. Loads `rpifreq` itself and stops when it is already loaded |
+| `gencmd-check.sh [-n]` | Pi 5 | the `board`, `throttled` and `pmic` nodes of `rpifreq` (#6): present, well formed, values in range, 200 reads of every node beside `dev.cpu.0.freq`, 20 load and unload cycles, fan running before and after. Loads `rpifreq` itself and stops when it is already loaded |
 | `phase3-rng.sh` | Pi 5 | `rpirng` among the random(4) sources, its counters growing while `/dev/random` is read |
 | `phase3-wdog.sh [--hang]` | Pi 5 | `rpiwdog` armed by `watchdogd -t 8` and disarmed when it stops; `--hang` resets the board and runs only with `RPISOC_OWNER_PRESENT=1` |
 | `phase4-temp-vs-fw.sh` | Pi 4, Zero 2 W | `hw.rpitemp` against the firmware's `dev.cpu.0.temperature`, 1000 samples, 20 cycles; on the Pi 4 which valid bit is set |

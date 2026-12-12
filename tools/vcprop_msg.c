@@ -162,19 +162,17 @@ vcpropFormat(const struct vcpropReply *rp, char *out, size_t outLen)
 int
 vcpropDescribe(const struct vcpropReply *rp, char *out, size_t outLen)
 {
-	uint8_t b[VCPROP_FIXED_WORDS * sizeof(uint32_t)];
+	char text[RPIFREQ_MAC_TEXT];	/* the longer of the two */
 
 	if (rp->valWords < VCPROP_FIXED_WORDS)
 		return (ENOENT);
-	memcpy(b, rp->val, sizeof(b));
-	if (rp->tag == VCPROP_TAG_GET_BOARD_MAC)
-		snprintf(out, outLen, "mac=%02x:%02x:%02x:%02x:%02x:%02x",
-		    b[0], b[1], b[2], b[3], b[4], b[5]);
-	else if (rp->tag == VCPROP_TAG_GET_BOARD_SERIAL)
-		/* A u64 in host order; the high word is 0 on every board. */
-		snprintf(out, outLen, "serial=%08x%08x", rp->val[1],
-		    rp->val[0]);
-	else
+	if (rp->tag == VCPROP_TAG_GET_BOARD_MAC) {
+		rpifreqPropFmtMac(rp->val, text);
+		snprintf(out, outLen, "mac=%s", text);
+	} else if (rp->tag == VCPROP_TAG_GET_BOARD_SERIAL) {
+		rpifreqPropFmtSerial(rp->val, text);
+		snprintf(out, outLen, "serial=%s", text);
+	} else
 		return (ENOENT);
 	return (0);
 }

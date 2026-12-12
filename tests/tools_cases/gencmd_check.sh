@@ -9,6 +9,12 @@ gcBase() {
 	mkdir -p "$STUB_STATE/kenv" "$STUB_STATE/val" "$STUB_STATE/loaded"
 	echo "Raspberry Pi 5 Model B" >"$STUB_STATE/kenv/smbios.system.product"
 	v=$STUB_STATE/val
+	echo 00000000 >"$v/dev.rpifreq.0.board.model"
+	echo 00d04170 >"$v/dev.rpifreq.0.board.revision"
+	echo 100000001234abcd >"$v/dev.rpifreq.0.board.serial"
+	echo 02:00:5e:10:ff:0a >"$v/dev.rpifreq.0.board.mac"
+	echo 00000000 00000000 00000000 00000000 00000000 00000000 00000000 \
+	    00000000 >"$v/dev.rpifreq.0.board.customer_otp"
 	echo 0 >"$v/dev.rpifreq.0.throttled.raw"
 	echo 3232 >"$v/dev.rpifreq.0.pmic.temperature"
 	echo 3312 >"$v/dev.rpifreq.0.pmic.volts.3V3_SYS"
@@ -25,7 +31,9 @@ case_gc_pass() {
 	gcBase
 	RPISOC_SOC_TEMP_OID=dev.soc.temperature runTool gencmd-check.sh
 	expectRc 0
-	expectResult $gcName "pass=11 total=11"
+	expectResult $gcName "pass=12 total=12"
+	expectOut 'STEP identity PASS'
+	expectNoOut 1234abcd
 	expectOut 'STEP nodes PASS 5 nodes, 3 rails'
 	expectOut 'STEP rails PASS 3 rails'
 	expectOut 'STEP loop PASS 3 of 3 rounds'
@@ -102,6 +110,19 @@ case_gc_implausible_readings() {
 	echo 7000 >"$STUB_STATE/val/dev.rpifreq.0.pmic.volts.EXT5V"
 	runTool gencmd-check.sh
 	expectOut 'STEP rails FAIL'
+}
+
+case_gc_identity_malformed() {
+	gcBase
+	echo 02:00:5e >"$STUB_STATE/val/dev.rpifreq.0.board.mac"
+	runTool gencmd-check.sh
+	expectRc 1
+	expectOut 'STEP identity FAIL'
+	expectOut 'board.mac missing or malformed'
+	gcBase
+	rm -f "$STUB_STATE/val/dev.rpifreq.0.board.customer_otp"
+	runTool gencmd-check.sh
+	expectOut 'board.customer_otp missing or malformed'
 }
 
 case_gc_temp_far_from_soc() {

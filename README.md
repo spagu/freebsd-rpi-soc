@@ -52,7 +52,7 @@ Each module has a manual page (`man rpitemp`).
 | Module | Gives |
 | --- | --- |
 | `rpitemp` | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
-| `rpifreq` | cpufreq(4): `dev.cpu.0.freq` and its levels, 1500 to 2400 MHz. With `force_turbo=1` in `config.txt` there is one level, 2400 MHz; without it a Pi 5 stays at 1500 MHz until `rpifreq` and `powerd(8)` run. `dev.rpifreq.0.throttled.*` (under-voltage and throttling flags) and `dev.rpifreq.0.pmic.*` (temperature, rail voltages and currents) are not tested on the board |
+| `rpifreq` | cpufreq(4): `dev.cpu.0.freq` and its levels, 1500 to 2400 MHz. With `force_turbo=1` in `config.txt` there is one level, 2400 MHz; without it a Pi 5 stays at 1500 MHz until `rpifreq` and `powerd(8)` run. `dev.rpifreq.0.throttled.*` (under-voltage and throttling flags), `.pmic.*` (temperature, rail voltages and currents) and `.board.*` (serial number, MAC address, revision, customer OTP) are not tested on the board |
 | `rpiwdog` | watchdog(9), timeouts up to 8.59 s: run `watchdogd -t 8` |
 | `rpirng` | a random(4) source |
 | `rpigio` | gpio(4) with `WL_ON` (pin 28) and `BT_ON` (pin 29) as outputs; writes only with the loader tunable `hw.rpigio.write=1` |

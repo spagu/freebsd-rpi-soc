@@ -20,6 +20,7 @@
 
 #include "rpifreq_levels.h"
 #include "rpifreq_mbox_hw.h"
+#include "rpifreq_prop.h"
 #include "rpisoc_board.h"
 #include "rpisoc_fwq.h"
 #include "rpisoc_gencmd.h"
@@ -66,10 +67,23 @@ struct rpifreqGencmd {
 	bool			ctxInit;
 };
 
+/*
+ * What the firmware says about the board (rpifreq_ident.c), read once at
+ * attach; an empty string is a tag it did not answer.
+ */
+struct rpifreqIdent {
+	char	model[9];
+	char	revision[9];
+	char	serial[RPIFREQ_SERIAL_TEXT];
+	char	mac[RPIFREQ_MAC_TEXT];
+	char	otp[RPIFREQ_OTP_TEXT];
+};
+
 struct rpifreqSoftc {
 	device_t		dev;
 	struct rpifreqFw	fw;
 	struct rpifreqGencmd	gc;
+	struct rpifreqIdent	ident;
 	uint32_t		minMhz;
 	uint32_t		maxMhz;
 	uint32_t		savedHz;	/* ARM clock at attach */
@@ -104,6 +118,10 @@ int	rpifreqFwSetClockRate(struct rpifreqFw *fw, uint32_t hz,
 /* rpifreq_gencmd.c: dev.rpifreq.N.throttled and .pmic, own client only. */
 void	rpifreqGencmdAttach(struct rpifreqSoftc *sc);
 int	rpifreqGencmdDetach(struct rpifreqSoftc *sc);
+
+/* rpifreq_ident.c: dev.rpifreq.N.board under list, in ctx; own client only. */
+void	rpifreqIdentAttach(struct rpifreqSoftc *sc,
+	    struct sysctl_ctx_list *ctx, struct sysctl_oid_list *list);
 
 /* rpifreq_sysctl.c: hw.rpifreq. */
 extern uint32_t rpifreqStepMhz;		/* hw.rpifreq.step_mhz, tunable */

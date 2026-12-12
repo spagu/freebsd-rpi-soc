@@ -193,7 +193,25 @@ The voltage of one rail of
 (read-only, integer, milliamperes)
 The current of one rail of
 .Cm pmic_read_adc .
+.It Va dev.rpifreq.0.board.model , dev.rpifreq.0.board.revision
+(read-only, string)
+The board model and revision code, 8 hexadecimal digits each.
+.It Va dev.rpifreq.0.board.serial
+(read-only, string)
+The serial number, 16 hexadecimal digits.
+.It Va dev.rpifreq.0.board.mac
+(read-only, string)
+The MAC address of the wired interface.
+.It Va dev.rpifreq.0.board.customer_otp
+(read-only, string, root only)
+The eight customer OTP rows, 8 hexadecimal digits each.
 .El
+.Pp
+The
+.Va board
+strings are read once, when the driver attaches; a value the firmware does
+not give has no node.
+There is no way to write the OTP.
 .Pp
 The rail nodes are named from the firmware's answer at attach: a rail
 reported as

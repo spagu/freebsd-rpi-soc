@@ -13,6 +13,8 @@
  *	dev.rpifreq.N.pmic.volts.<rail>	rail voltage, millivolts
  *	dev.rpifreq.N.pmic.amps.<rail>	rail current, milliamperes
  *
+ * and, from rpifreq_ident.c in the same context, dev.rpifreq.N.board.*.
+ *
  * They live here because rpifreq owns the only mailbox client on a Pi 5
  * booted through ACPI; a second client on the same registers and a second
  * DMA buffer would race it.  Only the route "mailbox" has them: on the
@@ -106,6 +108,7 @@ rpifreqGencmdAddNodes(struct rpifreqSoftc *sc)
 	size_t i;
 
 	list = SYSCTL_CHILDREN(device_get_sysctl_tree(sc->dev));
+	rpifreqIdentAttach(sc, &sc->gc.ctx, list);
 	if (sc->gc.thrOn)
 		rpisocFwqThrottledSysctl(&sc->gc.ctx, list,
 		    &sc->gc.thrQuery);

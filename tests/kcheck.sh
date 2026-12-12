@@ -40,7 +40,7 @@ done
 
 # KLD_MODULE: as in a module build, so sys/kpilite.h needs no offset.inc.
 fail=0
-for f in common/rpisoc_board common/rpisoc_gencmd common/rpisoc_fwtext common/rpisoc_fwq rpifreq/rpifreq_gencmd \
+for f in common/rpisoc_board common/rpisoc_gencmd common/rpisoc_fwtext common/rpisoc_fwq rpifreq/rpifreq_gencmd rpifreq/rpifreq_ident \
     rpipower/rpipower_throttled rpifreq/rpifreq rpifreq/rpifreq_fw \
     rpifreq/rpifreq_mbox rpipower/rpipower rpipower/rpipower_sysctl rpitemp/rpitemp_conv rpitemp/rpitemp_hw \
     rpifreq/rpifreq_prop rpifreq/rpifreq_levels rpifreq/rpifreq_mbox_hw \

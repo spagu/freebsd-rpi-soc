@@ -9,10 +9,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <string.h>
+
 #include "check.h"
 #include "rpifreq_prop.h"
 
-#define	CAP	RPIFREQ_MSG_MAX_WORDS
+#define	CAP	9		/* room for 3 value words */
 #define	GUARD	0xa5a5a5a5u
 
 /* A firmware reply to a GET_CLOCK_RATE for the ARM clock. */
@@ -151,6 +153,39 @@ testParse(void)
 	m[3] = 4;
 	CHECK(rpifreqPropParse(m, CAP, RPIFREQ_TAG_GET_CLOCK_RATE, resp,
 	    2) == EPROTO);
+
+	/* The MAC reply is 6 bytes: a part of a word counts as one. */
+	makeReply(m, 1);
+	m[4] = RPIFREQ_TAG_RESPONSE | 6;
+	CHECK(rpifreqPropParse(m, CAP, RPIFREQ_TAG_GET_CLOCK_RATE, resp,
+	    2) == 0);
+	/* The largest length does not wrap. */
+	m[4] = 0xffffffffu;
+	CHECK(rpifreqPropParse(m, CAP, RPIFREQ_TAG_GET_CLOCK_RATE, resp,
+	    2) == 0);
+}
+
+static void
+testFormat(void)
+{
+	const uint8_t macBytes[8] = { 0x02, 0x00, 0x5e, 0x10, 0xff, 0x0a, 0, 0 };
+	const uint32_t serial[2] = { 0x1234abcdu, 0x10000000u };
+	const uint32_t rows[RPIFREQ_OTP_ROWS] = { 1, 0, 0xffffffffu, 0, 0, 0, 0,
+	    0xdeadbeefu };
+	char mac[RPIFREQ_MAC_TEXT], text[RPIFREQ_SERIAL_TEXT];
+	char otp[RPIFREQ_OTP_TEXT + 1];
+	uint32_t val[2];
+
+	memcpy(val, macBytes, sizeof(val));
+	rpifreqPropFmtMac(val, mac);
+	CHECK(strcmp(mac, "02:00:5e:10:ff:0a") == 0);
+	rpifreqPropFmtSerial(serial, text);
+	CHECK(strcmp(text, "100000001234abcd") == 0);
+	otp[RPIFREQ_OTP_TEXT] = '#';
+	rpifreqPropFmtOtp(rows, otp);
+	CHECK(strcmp(otp, "00000001 00000000 ffffffff 00000000 00000000 "
+	    "00000000 00000000 deadbeef") == 0);
+	CHECK(otp[RPIFREQ_OTP_TEXT] == '#');
 }
 
 int
@@ -159,5 +194,6 @@ main(void)
 
 	testBuild();
 	testParse();
+	testFormat();
 	return (CHECK_DONE("test_freq_prop"));
 }

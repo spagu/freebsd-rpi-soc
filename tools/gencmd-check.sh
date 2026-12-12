@@ -11,11 +11,13 @@
 # sysctl and changes no file.  rp1fan stays loaded and must keep the fan
 # running; the fan is read at the start and at the end.
 #
-# Steps: board, load, nodes, throttled, pmic-temp, rails, loop, cycles,
+# Steps: board, load, nodes, identity, throttled, pmic-temp, rails, loop, cycles,
 # dmesg, fan.
 #   board      kenv smbios.system.product is "Raspberry Pi 5 Model B"
 #   nodes      dev.rpifreq.0.throttled.raw and pmic.temperature exist, and
 #              at least one pmic.volts and pmic.amps rail
+#   identity   board.serial is 16 hex digits, board.mac six bytes, model and
+#              revision 8 hex digits, customer_otp 8 rows (values not shown)
 #   throttled  raw is a number below 2^20
 #   pmic-temp  0 to 100 degrees C; within RPISOC_GENCMD_TEMP_TOL decikelvin
 #              (default 150) of the SoC temperature when RPISOC_SOC_TEMP_OID
@@ -67,6 +69,7 @@ plan() {
 	planLine "kenv smbios.system.product   (must be $product)"
 	planLine "kldload rpifreq"
 	planLine "sysctl -N $base.throttled $base.pmic"
+	planLine "sysctl -n $base.board.{model,revision,serial,mac,customer_otp}   (format only)"
 	planLine "sysctl -n $base.throttled.raw $base.pmic.temperature $base.pmic.volts.* $base.pmic.amps.*"
 	planLine "sysctl -n dev.cpu.0.freq   ($loops times with every node)"
 	planLine "kldunload rpifreq; kldload rpifreq   ($cycles times, nodes read after each)"
@@ -145,6 +148,23 @@ stepRun() {
 	stepDone "$srName" $? "$srDetail"
 }
 
+# identityOk: the form of the board strings; the values are never printed.
+identityOk() {
+	hex8='[0-9a-f]{8}'
+	while read -r name form; do
+		sysctl -n "$base.board.$name" 2>/dev/null | grep -qE "^$form\$" || {
+			logInfo "board.$name missing or malformed"
+			return 1
+		}
+	done <<-EOF
+		model $hex8
+		revision $hex8
+		serial $hex8$hex8
+		mac ([0-9a-f]{2}:){5}[0-9a-f]{2}
+		customer_otp $hex8( $hex8){7}
+	EOF
+}
+
 throttledOk() { isNumber "$raw" && numLe "$raw" 1048575; }
 fanOk() { numGt "$fanBefore" 0 && numGt "$fanAfter" 0; }
 
@@ -170,6 +190,8 @@ if [ "$nodeCount" -ge 2 ] && [ "$rails" -ge 1 ]; then
 	nodesOk=0
 fi
 stepDone nodes "$nodesOk" "$nodeCount nodes, $rails rails"
+
+stepRun identity "five board strings" identityOk
 
 raw=$(sysctl -n "$base.throttled.raw" 2>/dev/null)
 logInfo "throttled raw=$raw"
