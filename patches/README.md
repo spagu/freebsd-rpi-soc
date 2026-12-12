@@ -14,8 +14,10 @@ patch -p1    < 0001-bcm2835-wdog-export-register-code.patch
 | `0001-bcm2835-wdog-export-register-code.patch` | `bcm2835_wdog.c`, `bcm2835_wdog.h` | ready for review |
 | `0002-bcm2835-rng-export-register-code.patch` | `bcm2835_rng.c`, new `bcm2835_rng.h` | ready for review |
 | `0003-bcm2835-wdog-bcm2712-pm-unverified.patch` | `bcm2835_wdog.c`, one line | **not to be sent**: partly checked, see below |
+| `0004-bcm2835-clkman-bcm2711-plld.patch` | `bcm2835_clkman.c` | compiles; needs a run in a test kernel on a Pi 4 |
+| `0005-bcm2835-rng-register-source.patch` | `bcm2835_rng.c` | ready for review |
 
-The three apply to the FreeBSD 15.1 tree alone and in order 0001, 0002, 0003, without offset or fuzz **[M]**.
+0001, 0002 and 0003 apply to the FreeBSD 15.1 tree alone and in this order, without offset or fuzz **[M]**. 0004 applies alone. 0005 is a bug fix of its own and applies to the plain tree; after 0002 it still applies, but with fuzz, so whichever goes in second has to be regenerated.
 
 ## 0001: watchdog register code behind an interface
 
@@ -41,7 +43,17 @@ State: partly checked.
 
 Still not to be sent. The patch description repeats the open points.
 
+## 0004: PWM clock of the Pi 4
+
+`bcm2835_clkman` divides the PWM clock from PLLD and takes PLLD as 500 MHz on every SoC **[R]**. On a Pi 4 every PWM frequency comes out 1.5 times too high with the right duty cycle **[M]** ([figures](../docs/modules.md#pwm-on-the-header-with-the-stock-driver)), which fits 750 MHz. The patch keeps the rate per compatible string: 500 MHz as before, 750 MHz for `brcm,bcm2711-cprman`. The 750 MHz is derived from the measurement; no vendor document with the figure is at hand **[U]**. Compiles against 15.1 **[M]**, not run: the driver is built into arm64 GENERIC. Check: a test kernel on a Pi 4, then `tools/pwm-check.sh`.
+
+## 0005: bcm2835_rng registers its source
+
+Without `random_source_register()` random(4) drops everything the driver reads ([why](../docs/modules.md#the-stock-rng-driver-feeds-nothing)). The patch registers the source at attach and deregisters it after the callout is drained at detach. Measured as a module on a Pi 2 B: without the patch the driver harvests and nothing reaches random(4), with it 32 bytes arrive in 10 s, and 20 of 20 load and unload cycles pass **[M]**. Compiles with `-Werror` for armv7 **[M]**; not run in an arm64 kernel **[U]**.
+
 ## Verification
+
+The points below are about 0001 to 0003.
 
 - Applied with `patch -p1 -C` and then `patch -p1` to copies of the three files of the 15.1 tree, alone and in series; the result matches the files that were built **[M]**. The same with BSD `patch(1)` on a Pi 4 against copies of its 15.1 sources **[M]**.
 - Built, never loaded: the patched `bcm2835_wdog.c` and `bcm2835_rng.c` with a small consumer that calls every exported function, as a throwaway kernel module against the 15.1 sources on a Pi 4, for aarch64, for armv7, and for aarch64 with `BCM2835_RNG_DEBUG_REGISTERS`, with the kernel's `-Werror`: no warnings **[M]**. The unpatched files build the same way with no warnings **[M]**.

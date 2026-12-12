@@ -1,0 +1,71 @@
+bcm2835_rng: register the entropy source, so that its data is accepted
+
+What
+  Register a struct random_source for RANDOM_PURE_BROADCOM at attach and
+  deregister it at detach.  It has no rs_read, like tpm20.c and
+  vmgenc_acpi.c: the driver keeps pushing its data from its own callout.
+
+Why
+  random_harvest_queue() drops the data of a source whose bit is not in
+  hc_source_mask.  For the pure sources that bit is set only by
+  random_source_register(): the initial mask ends at
+  RANDOM_ENVIRONMENTAL_END, and the kern.random.harvest.mask sysctl does not
+  let userland change the pure bits.  bcm2835_rng never registers, so the
+  callout reads the hardware and random(4) receives nothing from it.
+
+How it was found
+  Raspberry Pi 4 Model B, 15.1-RELEASE arm64 GENERIC: bcmrng0 is attached,
+  kern.random.random_sources is empty, kern.random.harvest.mask is 4575
+  (0x11df; RANDOM_PURE_BROADCOM is not set).  The same on a Raspberry Pi 2
+  Model B v1.1.  The driver is the same in FreeBSD main.
+
+Tested
+  Raspberry Pi 2 Model B v1.1, 15.2-RELEASE armv7, the driver built as a
+  module (that kernel does not contain it), counted with dtrace for 10 s:
+
+    unpatched   2 harvests, random_harvest_queue_() never called
+    patched     2 harvests, 4 calls, 32 bytes; the source is listed and the
+                mask reads 528863 with PURE_BROADCOM
+
+  Unload removes the source and the bit; 20 load and unload cycles pass.
+  Not run in an arm64 kernel.
+
+--- a/sys/arm/broadcom/bcm2835/bcm2835_rng.c
++++ b/sys/arm/broadcom/bcm2835/bcm2835_rng.c
+@@ -53,6 +53,15 @@
+ static device_detach_t bcm2835_rng_detach;
+ static device_probe_t bcm2835_rng_probe;
+ 
++/*
++ * No rs_read: the driver pushes its data from a callout.  Registering the
++ * source is what makes random_harvest_queue() accept it.
++ */
++static const struct random_source bcm2835_rng_source = {
++	.rs_ident = "Broadcom BCM2835/BCM2838 RNG",
++	.rs_source = RANDOM_PURE_BROADCOM,
++};
++
+ #define	RNG_CTRL		0x00		/* RNG Control Register */
+ #define	RNG_COMBLK1_OSC		0x003f0000	/*  Combiner Blk 1 Oscillator */
+ #define	RNG_COMBLK1_OSC_SHIFT	16
+@@ -504,6 +513,11 @@
+ #endif
+ 
+ 	/*
++	 * Register before the first harvest, or its data is dropped.
++	 */
++	random_source_register(&bcm2835_rng_source);
++
++	/*
+ 	 * Schedule the initial harvesting one second from now, which should give the
+ 	 * hardware RNG plenty of time to generate the first random bytes.
+ 	 */
+@@ -525,6 +539,8 @@
+ 	/* Drain the callout it */
+ 	callout_drain(&sc->sc_rngto);
+ 
++	random_source_deregister(&bcm2835_rng_source);
++
+ 	/* Release memory resource */
+ 	if (sc->sc_mem_res != NULL)
+ 		bus_release_resource(dev, SYS_RES_MEMORY, 0, sc->sc_mem_res);
