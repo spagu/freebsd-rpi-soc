@@ -32,7 +32,9 @@ work.
 The registers are the same as those of the
 kernel's bcmwd driver: reset control, reset status and watchdog timer at
 offsets 0x1c, 0x20 and 0x24 of the power-management block, a password in
-the top byte, and a 20-bit timer counting in units of 1/65536 second.
+the top byte, and a 20-bit timer.
+The driver counts in units of 1/65536 second; the hardware measured runs at
+62500 ticks per second, so a timeout lasts about 5 percent longer than set.
 The reset status register, which carries the firmware's boot-partition
 bits, is never written.
 .Pp
@@ -87,7 +89,7 @@ The text
 the timer register and the uptime in nanoseconds, read back to back with
 preemption disabled, so the pair is one instant.
 Samples taken some milliseconds apart give the countdown rate without the
-overhead of a shell: ticks fall by about 65536 per second while the
+overhead of a shell: ticks fall by about 62500 per second while the
 watchdog is armed.
 It reads
 .Dq 0 0

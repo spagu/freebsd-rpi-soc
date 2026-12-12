@@ -190,9 +190,7 @@ The oscillator rate is that of the board's device tree, 19.2 MHz on the
 Zero 2 W and the Pi 3 B and 54 MHz on the Pi 4.
 The PLLD rate, 500 MHz, is the figure
 .Dq bcm2835_clkman
-uses for the PWM clock; it is not verified on the board that the output
-follows the rate shown.
-The module has not yet been loaded on a board.
+uses for the PWM clock; the output with this source has not been checked.
 .Pp
 Another owner of the same clock, for example the firmware or a program
 writing the registers directly, is not noticed: the driver reads the

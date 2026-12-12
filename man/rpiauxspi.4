@@ -128,16 +128,18 @@ descriptions and uses only the status fields that do not overlap.
 That the CORE clock the firmware reports is the clock the datasheet calls
 the system clock, that the clock-in and clock-out edges refer to the clock
 after inversion, and which chip select pin each bit of the pattern drives,
-are not checked on a board.
-The first run on a board is a loop-back of MOSI to MISO.
+are not checked on a board; no transfer has been tested yet.
 .Pp
 If the firmware changes the core clock with load, which was not checked,
 the SPI clock follows it; set
 .Va hw.rpiauxspi.coreHz
 to the rate the firmware holds if a steady SPI clock matters.
 .Pp
-Only the device tree nodes of the Pi 4 were read; the Zero 2 W and the
-Pi 3 B are assumed to have the same ones.
+.Xr spigen 4
+needs a child node under the controller in the device tree; loading it does
+not create a
+.Pa /dev/spigen
+device by itself.
 .Pp
 The module depends on
 .Dq spibus .
