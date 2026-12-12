@@ -16,8 +16,9 @@ patch -p1    < 0001-bcm2835-wdog-export-register-code.patch
 | `0003-bcm2835-wdog-bcm2712-pm-unverified.patch` | `bcm2835_wdog.c`, one line | **not to be sent**: partly checked, see below |
 | `0004-bcm2835-clkman-bcm2711-plld.patch` | `bcm2835_clkman.c` | compiles; needs a run in a test kernel on a Pi 4 |
 | `0005-bcm2835-rng-register-source.patch` | `bcm2835_rng.c` | ready for review |
+| `0006-bcm2835-rng-register-source-after-0002.patch` | `bcm2835_rng.c` | the change of 0005 on top of 0002; not built yet |
 
-0001, 0002 and 0003 apply to the FreeBSD 15.1 tree alone and in this order, without offset or fuzz **[M]**. 0004 applies alone. 0005 is a bug fix of its own and applies to the plain tree; after 0002 it still applies, but with fuzz, so whichever goes in second has to be regenerated.
+0001, 0002 and 0003 apply to the FreeBSD 15.1 tree alone and in this order, without offset or fuzz **[M]**. 0004 applies alone. 0005 is a bug fix of its own for the plain tree. After 0002 use 0006 in its place: 0001, 0002 and 0006 apply in this order without offset or fuzz **[M]**.
 
 ## 0001: watchdog register code behind an interface
 
@@ -50,6 +51,10 @@ Still not to be sent. The patch description repeats the open points.
 ## 0005: bcm2835_rng registers its source
 
 Without `random_source_register()` random(4) drops everything the driver reads ([why](../docs/modules.md#the-stock-rng-driver-feeds-nothing)). The patch registers the source at attach and deregisters it after the callout is drained at detach. Measured as a module on a Pi 2 B: without the patch the driver harvests and nothing reaches random(4), with it 32 bytes arrive in 10 s, and 20 of 20 load and unload cycles pass **[M]**. Compiles with `-Werror` for armv7 **[M]**; not run in an arm64 kernel **[U]**.
+
+## 0006: the same after 0002
+
+0002 moves the attach code, so 0005 does not apply cleanly beside it. 0006 makes the same change in the functions 0002 adds, which covers the attachment without a device tree as well. Use either 0005 alone, or 0002 and 0006. Not built or run **[U]**.
 
 ## Verification
 

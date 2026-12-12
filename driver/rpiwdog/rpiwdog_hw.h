@@ -24,7 +24,7 @@
 /*
  * Shortest timer accepted: 66 ticks, 1 ms (WD_TO_1MS is the smallest
  * interval watchdog(9) names).  The longest is the 20-bit maximum,
- * 0xfffff ticks, a little under 16 s.
+ * 0xfffff ticks, 16.77 s at 62500 ticks/s.
  */
 #define	RPIWDOG_TICKS_MIN	66
 #define	RPIWDOG_TICKS_MAX	0x000fffff
