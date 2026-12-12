@@ -18,7 +18,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 Ten modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio`, `rpiclk`, `rpibscs`, `rpiauxspi` and `rpipmic`. The first five build, install and run as described below; `rpigio` runs on the Pi 5 in check and use mode. The other four are for the Pi 3 B, Zero 2 W and Pi 4 (`rpipmic`: Pi 4 only). All ten build on the Pi 3 B with `-Werror`, and every symbol they import is in the kernel. Their board state differs:
 - `rpiclk` (GPCLK0-2) has run on the Pi 3 B: reads, refusals, GP0 start and stop, 20 of 20 load cycles. On the Pi 4 it loads read-only, refuses writes, and passed 20 of 20 cycles. The output on a pin against a counter is not measured yet.
 - `rpipmic` (read-only PMIC temperature and ADC codes over I2C, off by default) has loaded on the Pi 3 B, 20 of 20 cycles, and attaches nothing there by design. On the Pi 4 it loads and attaches nothing (no I2C controller there, 20 of 20 cycles). Reading the PMIC needs an I2C controller enabled in `config.txt`.
-- `rpibscs` (BSC/SPI slave as an I2C peripheral) and `rpiauxspi` (aux SPI1 and SPI2 as spibus(4)) have only been built. Their bench runs need a second board or a loop-back wire (`tools/auxspi-loop.sh`).
+- `rpibscs` (BSC/SPI slave as an I2C peripheral) loads and unloads read-only on the Pi 4 (20 of 20 cycles), the transfer paths are not run; `rpiauxspi` (aux SPI1 and SPI2 as spibus(4)) has only been built. Their bench runs need a second board or a loop-back wire (`tools/auxspi-loop.sh`).
 
 Details are in [docs/modules.md](docs/modules.md). The kernel-independent code passes its host tests with 100% line and branch coverage, and each test phase has a script in `tools/` with its own host tests. The first five build as modules against 15.1-RELEASE-p7 arm64 GENERIC with `-Werror`, every symbol they import is in that kernel, and the five `.ko` files have the same SHA-256 on the Pi 4, the Zero 2 W and the Pi 5 for one commit. `make install` has run on all three boards.
 
@@ -44,7 +44,7 @@ On the Pi 4, `rpitemp` agrees with the firmware's temperature within about 2 °C
 | general-purpose clocks GPCLK0-2 | `rpiclk` loads read-only; the firmware runs no unit | missing (`rpiclk` written, not run yet) | `rpiclk` runs; pin output not measured | not covered |
 | aux SPI1/SPI2 | missing (`rpiauxspi` written, not run yet) | missing (`rpiauxspi` written, not run yet) | missing (`rpiauxspi` builds, not run yet) | not covered |
 | PMIC temperature and ADC codes over I2C | missing (`rpipmic` written, not run yet; needs an I2C controller enabled in `config.txt`) | not covered | not covered | not covered |
-| I2C slave (BSC/SPI slave block) | missing (`rpibscs` written, not run yet) | missing (`rpibscs` written, not run yet) | missing (`rpibscs` builds, not run yet) | no such block |
+| I2C slave (BSC/SPI slave block) | missing (`rpibscs` loads read-only, transfers not run) | missing (`rpibscs` written, not run yet) | missing (`rpibscs` builds, not run yet) | no such block |
 
 The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its gaps when loaded. On the other boards the missing drivers change little for a user today: the temperature is already readable, and nothing in FreeBSD asks for the power domains yet, so `rpipower` only shows and switches them by sysctl.
 
