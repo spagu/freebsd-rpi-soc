@@ -13,9 +13,12 @@
  *     (UPSTREAM_DTB_REGS_OFFSET), so 0x1c, 0x20, 0x24 here; password
  *     0x5a in bits 31:24; timer mask 0x000fffff, seconds << 16; WRCFG
  *     clear 0xffffffcf, full reset 0x20, stop value 0x102.
+ * [M] Pi 4 and Pi 5: the timer counts down at 62500 ticks/s, not the
+ *     65536 the "seconds << 16" of bcmwd implies (Pi 5: 62498.3 to
+ *     62498.6, 3 of 3).
  * [M] Pi 5: the firmware's device tree names the block "brcm,bcm2712-pm"
  *     at 0x107d200000, 0x308 bytes.  With this layout, watchdogd -t 8
- *     armed it (8589 ms) and, stopped, let it reset the board (2 of 2).
+ *     armed it (8.6 s, 2^33 ns) and, stopped, let it reset the board (2 of 2).
  *     No vendor document describes the BCM2712 PM registers.
  */
 
@@ -32,7 +35,7 @@
 #define	RPIWDOG_RSTC_FULL_RESET	0x00000020
 #define	RPIWDOG_RSTC_RESET	0x00000102	/* value that stops the timer */
 
-#define	RPIWDOG_TICKS_PER_SEC	65536
+#define	RPIWDOG_TICKS_PER_SEC	62500
 
 /* Register index in a uint32_t array. */
 #define	RPIWDOG_IDX(reg)	((reg) / sizeof(uint32_t))

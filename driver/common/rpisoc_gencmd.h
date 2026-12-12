@@ -50,6 +50,18 @@
 #define	RPISOC_THROTTLED_NOW_SHIFT	0
 #define	RPISOC_THROTTLED_SINCE_SHIFT	16	/* "since boot" half */
 
+/*
+ * The whole property message around the value buffer, as the firmware's
+ * mailbox takes it [R: FreeBSD bcm2835_mbox_prop.h]: five header words
+ * (total bytes, code, tag, value buffer bytes, request length), the value
+ * buffer, one zero end tag.
+ */
+#define	RPISOC_GENCMD_HDR_WORDS		5
+#define	RPISOC_GENCMD_MSG_WORDS \
+	(RPISOC_GENCMD_HDR_WORDS + RPISOC_GENCMD_VAL_WORDS + 1)
+#define	RPISOC_GENCMD_CODE_REQUEST	0x00000000u
+#define	RPISOC_GENCMD_CODE_OK		0x80000000u
+
 struct rpisocGencmdReply {
 	uint32_t	status;		/* value word 0 */
 	int		truncated;	/* no NUL within the value buffer */
@@ -66,6 +78,27 @@ struct rpisocGencmdReply {
 size_t rpisocGencmdValBuild(uint32_t *val, size_t valWords, const char *cmd);
 
 /*
+ * Build the whole request message for cmd in buf (capWords words, at least
+ * RPISOC_GENCMD_MSG_WORDS).  Returns the message size in bytes, or 0 when
+ * cmd does not fit the value buffer or capWords is too small (buf
+ * untouched).  Does not check what cmd is.
+ */
+size_t rpisocGencmdMsgBuild(uint32_t *buf, size_t capWords, const char *cmd);
+
+/*
+ * Decode the reply message in buf (capWords words) to *rp.
+ *	0	rp filled (rp->truncated set when the text had no NUL)
+ *	EINVAL	sizes in the reply do not fit the buffer, or the value
+ *		buffer is shorter than the status word
+ *	EIO	reply code is not success
+ *	EPROTO	reply tag is not RPISOC_GENCMD_TAG
+ * The response bit of the length word is not tested; a value buffer
+ * length below the status word or above RPISOC_GENCMD_VAL_BYTES is refused.
+ */
+int rpisocGencmdMsgDecode(const uint32_t *buf, size_t capWords,
+	    struct rpisocGencmdReply *rp);
+
+/*
  * Decode a reply value buffer of valBytes bytes to *rp.  0, or EINVAL when
  * valBytes is below 4 or above RPISOC_GENCMD_VAL_BYTES.  rp->truncated is
  * set when the text had no NUL.
@@ -78,5 +111,8 @@ int rpisocGencmdValDecode(const uint32_t *val, size_t valBytes,
  * 0, or EINVAL: no prefix, no hex digits, more than 32 bits, or junk after.
  */
 int rpisocThrottledParse(const char *text, uint32_t *bits);
+
+/* The first character of text that is not white space (C locale). */
+const char *rpisocSkipSpace(const char *text);
 
 #endif /* _RPISOC_GENCMD_H_ */

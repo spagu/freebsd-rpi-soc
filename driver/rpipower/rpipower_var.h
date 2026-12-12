@@ -19,6 +19,7 @@
 #include <sys/sysctl.h>
 
 #include "rpipower_dom.h"
+#include "rpisoc_fwq.h"
 
 struct rpipowerSoftc;
 
@@ -30,14 +31,6 @@ struct rpipowerDomSc {
 	uint32_t		settleUs;	/* GET_TIMING, 0 if unknown */
 };
 
-/* get_throttled, cached so sysctl polling does not hammer the mailbox. */
-struct rpipowerThrottled {
-	sbintime_t		stamp;		/* of the cached answer */
-	uint32_t		bits;
-	int			error;		/* of the cached read */
-	bool			valid;		/* an answer is cached */
-};
-
 struct rpipowerSoftc {
 	device_t		dev;
 	device_t		fwDev;		/* the tree's firmware device */
@@ -45,7 +38,9 @@ struct rpipowerSoftc {
 	struct sx		lock;		/* firmware calls, memos */
 	bool			lockInit;
 	bool			detaching;	/* set under lock; handlers stop */
-	struct rpipowerThrottled thr;		/* under lock */
+	struct rpisocFwqBus	fwqBus;		/* get_throttled transport */
+	struct rpisocFwq	thrQuery;	/* get_throttled, cached */
+	bool			thrOn;		/* thrQuery is initialised */
 	struct rpipowerDomSc	doms[RPIPOWER_DOM_MAX];
 	size_t			nDoms;
 	struct sysctl_ctx_list	ctx;
@@ -60,6 +55,7 @@ int	rpipowerFwGetTiming(device_t fw, uint32_t id, uint32_t *us);
 int	rpipowerFwSetState(device_t fw, uint32_t id, bool on);
 
 /* rpipower_throttled.c: dev.rpipower.N.throttled, in the module's ctx. */
+void	rpipowerThrottledDetach(struct rpipowerSoftc *sc);
 void	rpipowerThrottledAttach(struct rpipowerSoftc *sc,
 	    struct sysctl_oid_list *list);
 

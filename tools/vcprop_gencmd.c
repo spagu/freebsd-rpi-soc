@@ -95,41 +95,16 @@ vcpropGencmdCheck(const char *cmd)
 size_t
 vcpropGencmdBuild(uint32_t *buf, size_t capWords, const char *cmd)
 {
-	size_t reqLen;
 
-	if (buf == NULL || capWords < VCPROP_GENCMD_MSG_WORDS)
-		return (0);
-	reqLen = rpisocGencmdValBuild(&buf[RPIFREQ_HDR_WORDS],
-	    RPISOC_GENCMD_VAL_WORDS, cmd);
-	if (reqLen == 0)
-		return (0);
-	memset(buf, 0, RPIFREQ_HDR_WORDS * sizeof(uint32_t));
-	buf[0] = VCPROP_GENCMD_MSG_WORDS * sizeof(uint32_t);
-	buf[1] = RPIFREQ_CODE_REQUEST;
-	buf[2] = RPISOC_GENCMD_TAG;
-	buf[3] = RPISOC_GENCMD_VAL_BYTES;
-	buf[4] = (uint32_t)reqLen;
-	/* The end tag after the value buffer. */
-	buf[VCPROP_GENCMD_MSG_WORDS - 1] = 0;
-	return (VCPROP_GENCMD_MSG_WORDS * sizeof(uint32_t));
+	return (rpisocGencmdMsgBuild(buf, capWords, cmd));
 }
 
 int
 vcpropGencmdDecode(const uint32_t *buf, size_t capWords,
     struct rpisocGencmdReply *rp)
 {
-	const uint32_t minBytes = (RPIFREQ_HDR_WORDS + 1) * sizeof(uint32_t);
 
-	if (capWords < RPIFREQ_HDR_WORDS + 1 ||
-	    buf[0] % sizeof(uint32_t) != 0 || buf[0] < minBytes ||
-	    buf[0] > capWords * sizeof(uint32_t) || buf[3] > buf[0] - minBytes ||
-	    buf[3] < sizeof(uint32_t) || buf[3] > RPISOC_GENCMD_VAL_BYTES)
-		return (EINVAL);
-	if (buf[1] != RPIFREQ_CODE_RESPONSE_OK)
-		return (EIO);
-	if (buf[2] != RPISOC_GENCMD_TAG)
-		return (EPROTO);
-	return (rpisocGencmdValDecode(&buf[RPIFREQ_HDR_WORDS], buf[3], rp));
+	return (rpisocGencmdMsgDecode(buf, capWords, rp));
 }
 
 /* The command from the words, joined by spaces; 0 or E2BIG. */

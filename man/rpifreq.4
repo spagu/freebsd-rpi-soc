@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 4, 2026
+.Dd December 12, 2026
 .Dt RPIFREQ 4
 .Os
 .Sh NAME
@@ -67,6 +67,26 @@ and the minimum is always included.
 If the step produces no usable levels, the default of 100 MHz is used and
 the driver says so on the console.
 Detaching restores the rate found at attach.
+.Pp
+On the
+.Dq mailbox
+route the driver also offers three read-only firmware measurements, each
+only when the firmware answered its command when the driver attached:
+the
+.Cm get_throttled
+flags, the temperature of the power management IC (PMIC) and the voltage
+and current of its rails.
+Only these fixed command strings are sent to the firmware, never text from
+userland, and no command that sets or writes anything.
+Each answer is cached for one second.
+A failing read returns its error to the reader.
+On the
+.Dq firmware
+route the
+.Cm get_throttled
+flags are offered by
+.Xr rpipower 4 ,
+not by this driver.
 .Sh IMPLEMENTATION NOTES
 The firmware's
 .Pa config.txt
@@ -139,12 +159,63 @@ or
 empty when the driver is not attached.
 .El
 .Pp
+The measurements are under the device,
+.Va dev.rpifreq.0 :
+.Bl -tag -width "dev.rpifreq.0.pmic.volts.name"
+.It Va dev.rpifreq.0.throttled.raw
+(read-only, unsigned integer)
+The firmware's
+.Cm get_throttled
+word.
+.It Va dev.rpifreq.0.throttled.now.flag , dev.rpifreq.0.throttled.since_boot.flag
+(read-only, 0 or 1)
+Bits 0 to 3 (now) and bits 16 to 19 (since boot) of the word.
+.Va flag
+is
+.Cm under_voltage ,
+.Cm arm_freq_capped ,
+.Cm throttled
+or
+.Cm soft_temp_limit .
+The layout is that of
+.Va dev.rpipower.0.throttled
+in
+.Xr rpipower 4 .
+.It Va dev.rpifreq.0.pmic.temperature
+(read-only, temperature in tenths of a kelvin)
+The PMIC temperature, as reported by
+.Cm measure_temp pmic .
+.It Va dev.rpifreq.0.pmic.volts.name
+(read-only, integer, millivolts)
+The voltage of one rail of
+.Cm pmic_read_adc .
+.It Va dev.rpifreq.0.pmic.amps.name
+(read-only, integer, milliamperes)
+The current of one rail of
+.Cm pmic_read_adc .
+.El
+.Pp
+The rail nodes are named from the firmware's answer at attach: a rail
+reported as
+.Dq 3V3_SYS_V
+appears as
+.Va pmic.volts.3V3_SYS
+and one reported as
+.Dq 3V3_SYS_A
+as
+.Va pmic.amps.3V3_SYS .
+A rail the firmware adds or renames is picked up without a change to the
+driver.
+The driver is detached with these nodes: they are removed first, then the
+mailbox client is closed.
+.Pp
 The frequency itself is set through
 .Va dev.cpu.0.freq ,
 documented in
 .Xr cpufreq 4 .
 .Sh SEE ALSO
 .Xr cpufreq 4 ,
+.Xr rpipower 4 ,
 .Xr rpirng 4 ,
 .Xr rpitemp 4 ,
 .Xr rpiwdog 4 ,

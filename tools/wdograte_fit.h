@@ -16,8 +16,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Ticks per second the register layout assumes (1/65536 s per tick). */
-#define	WDOGRATE_EXPECTED	65536.0
+/* Ticks per second the register layout assumes (1/62500 s per tick). */
+#define	WDOGRATE_EXPECTED	62500.0
 
 /* One reading: the WDOG register and the uptime in nanoseconds. */
 struct wdogRateSample {

@@ -101,18 +101,32 @@ rpifreqDetach(device_t dev)
 {
 	struct rpifreqSoftc *sc = device_get_softc(dev);
 	uint32_t gotHz;
+	bool wasRegistered;
 	int error;
 
-	if (sc->registered) {
+	/*
+	 * Unregister first: it is the step that can fail before anything
+	 * changed.  The measurement nodes only use the mailbox client, which
+	 * stays open until they are gone.
+	 */
+	wasRegistered = sc->registered;
+	if (wasRegistered) {
 		error = cpufreq_unregister(dev);
 		if (error != 0)
 			return (error);
 		sc->registered = false;
-		/* Levels were reachable, so the rate may have changed. */
-		if (sc->fw.route != RPIFREQ_ROUTE_NONE && sc->savedHz != 0)
-			(void)rpifreqFwSetClockRate(&sc->fw, sc->savedHz,
-			    &gotHz);
 	}
+	error = rpifreqGencmdDetach(sc);
+	if (error != 0) {
+		/* Put back what this call undid; nodes are still there. */
+		if (wasRegistered)
+			sc->registered = (cpufreq_register(dev) == 0);
+		return (error);
+	}
+	/* Levels were reachable, so the rate may have changed. */
+	if (wasRegistered && sc->fw.route != RPIFREQ_ROUTE_NONE &&
+	    sc->savedHz != 0)
+		(void)rpifreqFwSetClockRate(&sc->fw, sc->savedHz, &gotHz);
 	rpifreqSysctlSetRoute("");
 	rpifreqFwClose(&sc->fw);
 	return (0);
@@ -150,6 +164,7 @@ rpifreqAttach(device_t dev)
 		rpifreqDetach(dev);
 		return (error);
 	}
+	rpifreqGencmdAttach(sc);
 	device_printf(dev, "%u-%u MHz, %zu levels\n", sc->minMhz, sc->maxMhz,
 	    sc->nLevels);
 	return (0);

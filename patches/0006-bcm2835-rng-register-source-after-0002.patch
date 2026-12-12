@@ -1,0 +1,60 @@
+bcm2835_rng: register the entropy source, on top of the attachment without FDT
+
+This is 0005 for a tree that already has 0002.  0005 applies to the plain
+tree; after 0002 its last hunk no longer finds its place, so this file
+carries the same change written against the changed attach and detach.
+Apply either 0005 alone or 0002 followed by this one, not both 0005 and
+this.
+
+What
+  Register a struct random_source for RANDOM_PURE_BROADCOM when the RNG
+  is started (bcm2835_rng_init(), shared by the device tree attachment
+  and bcm2835_rng_attach_hw()) and deregister it in bcm2835_rng_fini()
+  once the callout is drained.  It has no rs_read, like tpm20.c and
+  vmgenc_acpi.c: the driver keeps pushing its data from its own callout.
+
+Why
+  random_harvest_queue() drops the data of a source whose bit is not in
+  hc_source_mask.  For the pure sources that bit is set only by
+  random_source_register(); bcm2835_rng never registers, so the callout
+  reads the hardware and random(4) receives nothing from it.
+
+--- a/sys/arm/broadcom/bcm2835/bcm2835_rng.c
++++ b/sys/arm/broadcom/bcm2835/bcm2835_rng.c
+@@ -55,6 +55,15 @@
+ static device_detach_t bcm2835_rng_detach;
+ static device_probe_t bcm2835_rng_probe;
+ 
++/*
++ * No rs_read: the driver pushes its data from a callout.  Registering the
++ * source is what makes random_harvest_queue() accept it.
++ */
++static const struct random_source bcm2835_rng_source = {
++	.rs_ident = "Broadcom BCM2835/BCM2838 RNG",
++	.rs_source = RANDOM_PURE_BROADCOM,
++};
++
+ #define	RNG_CTRL		0x00		/* RNG Control Register */
+ #define	RNG_COMBLK1_OSC		0x003f0000	/*  Combiner Blk 1 Oscillator */
+ #define	RNG_COMBLK1_OSC_SHIFT	16
+@@ -518,6 +527,11 @@
+ #endif
+ 
+ 	/*
++	 * Register before the first harvest, or its data is dropped.
++	 */
++	random_source_register(&bcm2835_rng_source);
++
++	/*
+ 	 * Schedule the initial harvesting one second from now, which should give the
+ 	 * hardware RNG plenty of time to generate the first random bytes.
+ 	 */
+@@ -535,6 +549,8 @@
+ 	/* Drain the callout, which can restart the RNG too */
+ 	callout_drain(&sc->sc_rngto);
+ 
++	random_source_deregister(&bcm2835_rng_source);
++
+ 	/* Stop the RNG */
+ 	bcm2835_rng_hw_stop(&sc->sc_hw);
+ }

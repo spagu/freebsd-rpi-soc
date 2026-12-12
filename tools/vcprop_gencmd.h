@@ -10,9 +10,9 @@
  * tests/test_vcgencmd.c; vcprop_msg.c dispatches `vcprop gencmd ...` here.
  *
  * The tag, the value buffer layout and its [U]/[M] notes are in
- * driver/common/rpisoc_gencmd.h, shared with the kernel.  The message
- * header is built here with its own one-tag builder: the 256-word buffer
- * is far beyond RPIFREQ_PROP_LIMIT_WORDS, which stays as the kernel-shared
+ * driver/common/rpisoc_gencmd.h, shared with the kernel.  The message is
+ * built by rpisocGencmdMsgBuild() (wrapped below): the 256-word buffer is
+ * far beyond RPIFREQ_PROP_LIMIT_WORDS, which stays as the kernel-shared
  * limit.
  *
  * Allow-list, not deny-list: only these command forms are accepted, words
@@ -37,8 +37,7 @@
 #include "rpisoc_gencmd.h"
 #include "vcprop_msg.h"
 
-#define	VCPROP_GENCMD_MSG_WORDS \
-	(RPIFREQ_HDR_WORDS + RPISOC_GENCMD_VAL_WORDS + 1)
+#define	VCPROP_GENCMD_MSG_WORDS	RPISOC_GENCMD_MSG_WORDS
 /* The longest command accepted, bytes; leaves room for the NUL and slack. */
 #define	VCPROP_GENCMD_CMD_MAX		1000
 

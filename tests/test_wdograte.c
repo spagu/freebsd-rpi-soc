@@ -47,14 +47,14 @@ testFitExact(void)
 	struct wdogRateResult r;
 	int i;
 
-	/* 65536 ticks/s sampled every 0.25 s: 16384 ticks per step. */
+	/* 62500 ticks/s sampled every 0.25 s: 15625 ticks per step. */
 	for (i = 0; i < 5; i++) {
-		s[i].ticks = 100000 - (uint32_t)i * 16384;
+		s[i].ticks = 100000 - (uint32_t)i * 15625;
 		s[i].ns = 5000000000ull + (uint64_t)i * 250000000ull;
 	}
 	wdogRateFit(s, 5, &r);
 	CHECK(r.status == WDOGRATE_OK);
-	CHECK(near(r.rate, 65536.0, 1e-6));
+	CHECK(near(r.rate, 62500.0, 1e-6));
 	CHECK(near(r.ratio, 1.0, 1e-9));
 	CHECK(near(r.residual, 0.0, 1e-6));
 	CHECK(strcmp(wdogRateStatusName(r.status), "counting down") == 0);
@@ -73,7 +73,7 @@ testFitNoisy(void)
 	CHECK(r.status == WDOGRATE_OK);
 	CHECK(r.rate > 64000 && r.rate < 66000);
 	CHECK(r.residual > 0 && r.residual < 1000);
-	CHECK(near(r.ratio, r.rate / 65536.0, 1e-12));
+	CHECK(near(r.ratio, r.rate / 62500.0, 1e-12));
 }
 
 static void
