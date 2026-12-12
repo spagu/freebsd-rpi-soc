@@ -158,7 +158,9 @@ The
 .Va throttled
 nodes exist only when the firmware answers
 .Cm get_throttled
-at attach; the Raspberry Pi 4 firmware tested does not, and the module
+at attach.
+The Raspberry Pi 3 Model B firmware tested answers; the Raspberry Pi 4
+firmware tested does not, and the module
 attaches without them and logs one line.
 The driver sends no other command string.
 Each read asks the firmware at most once a second; a failed read returns
