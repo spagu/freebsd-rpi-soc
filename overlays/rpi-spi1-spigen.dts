@@ -1,0 +1,55 @@
+/*
+ * SPI1 (auxiliary SPI, spi@7e215080) as a spigen(4) device on chip select 0.
+ *
+ * What the base tree has [M]: the spi1 node is disabled, has
+ * #address-cells = 1, #size-cells = 0, no pinctrl-0 and no child; the pin
+ * group spi1-gpio16 (label spi1_gpio16) lists GPIO16 to 21 on function 3
+ * (alt4).  FreeBSD's gpio driver applies the pinctrl-0 of every node whose
+ * status is okay when it attaches [R: sys/dev/fdt/fdt_pinctrl.c], so
+ * pointing spi1 at the group is what puts the pins on alt4.
+ *
+ * This overlay
+ *   1. narrows spi1-gpio16 to GPIO18 to 21 (SCLK 21, MOSI 20, MISO 19,
+ *      CE0 18), so GPIO16 and 17 stay as they are,
+ *   2. sets spi1 okay and gives it pinctrl-0 = that group,
+ *   3. adds a spigen child on chip select 0; "freebsd,spigen" is the
+ *      string spigen(4) matches [R: sys/dev/spibus/spigen.c], reg is the
+ *      chip select [R: sys/dev/spibus/ofw_spibus.c].
+ * GPIO40 to 45 (SPI2) are not touched, nor are the mini UART and
+ * Bluetooth.  GPIO18 to 21 are also the I2S/PCM pins: do not enable both.
+ *
+ * Use: dtoverlay=rpi-spi1-spigen in config.txt, the .dtbo in /overlays on
+ * the FAT partition (make overlays, make install-overlays).
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/soc/gpio@7e200000/spi1-gpio16";
+		__overlay__ {
+			brcm,pins = <18 19 20 21>;
+			brcm,function = <3>;	/* alt4 */
+		};
+	};
+
+	fragment@1 {
+		target-path = "/soc/spi@7e215080";
+		__overlay__ {
+			status = "okay";
+			pinctrl-names = "default";
+			pinctrl-0 = <&spi1_gpio16>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			spigen@0 {
+				compatible = "freebsd,spigen";
+				reg = <0>;
+				/* spi(8) -s sets the speed per transfer */
+				spi-max-frequency = <1000000>;
+				status = "okay";
+			};
+		};
+	};
+};

@@ -19,6 +19,9 @@ opt_*.h
 /tools/wdograte
 /tools/gpiocount
 
+# Compiled device tree overlays
+*.dtbo
+
 # Host test output
 *.gcda
 *.gcno

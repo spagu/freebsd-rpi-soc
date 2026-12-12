@@ -216,6 +216,17 @@
 #                                              ax_spigen_load_fails,
 #                                              ax_spigen_already_loaded
 #   no spigen node                             ax_no_device
+#   -w no wire: pass, wrong byte, pull lost on
+#     alt4, gpioctl fails, pin restored, dry run ax_nowire_pass,
+#                                              ax_nowire_wrong_byte,
+#                                              ax_nowire_pull_lost_on_alt4,
+#                                              ax_nowire_gpioctl_fails,
+#                                              ax_nowire_restores_on_stop,
+#                                              ax_nowire_dry_run
+#   -a activity: pass, no edges, measurement
+#     fails                                    ax_activity_pass,
+#                                              ax_activity_no_edges,
+#                                              ax_activity_measurement_fails
 #   echo equal, 0x-prefixed output, mismatch,
 #     spi(8) fails                             ax_pass,
 #                                              ax_spi_output_with_0x_prefix,

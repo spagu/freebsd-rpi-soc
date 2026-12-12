@@ -211,12 +211,46 @@ while [ $# -gt 0 ]; do
 	shift
 done
 [ ! -f "$S/spi.fail" ] || exit 1
+# spi.pullaware: an open MISO, every byte reads as GPIO19's pull says
+if [ -f "$S/spi.pullaware" ]; then
+	b=00
+	[ "$(cat "$S/pull.19" 2>/dev/null)" != 1 ] || b=ff
+	c=$(for x in $c; do printf '%s ' "$b"; done)
+	c=${c% }
+fi
 if [ -f "$S/spi.mode.$m" ]; then c=$(cat "$S/spi.mode.$m"); fi
 echo "Output Command Bytes: $c"
 if [ -f "$S/spi.fmt0x" ]; then
 	c=$(printf '%s\n' "$c" | sed 's/\([0-9a-f][0-9a-f]\)/0x\1/g' | tr a-f A-F)
 fi
 echo "Input Command Bytes: $c"
+EOF2
+
+# gpioctl -c PIN FLAGS...: IN puts the pin on "input", PU and PD set the pull
+# (kept in pull.PIN, like the pull registers, whatever the function after);
+# gpioctl PIN: the level, the pull's, 0 without one; gpioctl.pullLost makes
+# it read 0 on alt4; gpioctl.fail refuses everything
+stub gpioctl <<'EOF2'
+echo "gpioctl $*" >>"$S/calls"
+[ ! -f "$S/gpioctl.fail" ] || exit 1
+if [ "$1" = -c ]; then
+	pin=$2
+	shift 2
+	rm -f "$S/pull.$pin"
+	for f; do
+		case "$f" in
+		IN) echo input >"$S/val/dev.gpio.0.pin.$pin.function" ;;
+		PU) echo 1 >"$S/pull.$pin" ;;
+		PD) echo 0 >"$S/pull.$pin" ;;
+		esac
+	done
+	exit 0
+fi
+if [ -f "$S/gpioctl.pullLost" ] && [ "$(cat "$S/val/dev.gpio.0.pin.$1.function")" = alt4 ]; then
+	echo 0
+	exit 0
+fi
+cat "$S/pull.$1" 2>/dev/null || echo 0
 EOF2
 
 stub service <<'EOF2'
