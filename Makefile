@@ -13,6 +13,13 @@ MODULES =	rpitemp rpipower rpiclk rpibscs rpiauxspi rpipmic $(PI5_MODULES)
 KMODDIR ?=	/boot/modules
 MANDIR ?=	/usr/share/man/man4
 INSTALL ?=	install
+# Device tree overlays (overlays/*.dts), applied by the Raspberry Pi firmware
+# from OVERLAYDIR on the FAT partition through dtoverlay=NAME in config.txt.
+# DTC is FreeBSD's dtc(1) or the device-tree-compiler one; both take -@.
+DTC ?=		dtc
+OVERLAYDIR ?=	/boot/msdos/overlays
+OVERLAYS =	overlays/rpi-spi1-spigen.dtbo
+
 # Userland probe of /dev/vcio (tools/vcprop.c); runs as root on a board
 # with the firmware mailbox, builds anywhere with a C compiler.
 CC ?=		cc
@@ -41,6 +48,8 @@ help:
 	@echo "make modules        build driver/<module>/<module>.ko (FreeBSD)"
 	@echo "make install       install the modules to DESTDIR$(KMODDIR) and the man pages to DESTDIR$(MANDIR) (FreeBSD, after make modules)"
 	@echo "make uninstall      remove what make install put there"
+	@echo "make overlays        compile overlays/*.dts to .dtbo with $(DTC) -@"
+	@echo "make install-overlays  install the .dtbo files to DESTDIR$(OVERLAYDIR) (the FAT partition's overlays directory)"
 	@echo "make shellcheck     shellcheck -x -s sh on tools/*.sh; fails on findings"
 	@echo "make vcprop         build tools/vcprop, a read-only firmware property probe through /dev/vcio, also gencmd"
 	@echo "make wdograte       build tools/wdograte, the WDOG countdown rate from a \"ticks ns\" sysctl"
@@ -90,6 +99,17 @@ uninstall:
 		rm -f "$(DESTDIR)$(KMODDIR)/linker.hints"; \
 	fi
 
+overlays: $(OVERLAYS)
+
+overlays/rpi-spi1-spigen.dtbo: overlays/rpi-spi1-spigen.dts
+	$(DTC) -@ -I dts -O dtb -o $@ overlays/rpi-spi1-spigen.dts
+
+install-overlays: overlays
+	$(INSTALL) -d "$(DESTDIR)$(OVERLAYDIR)"
+	for o in $(OVERLAYS); do \
+		$(INSTALL) -m 444 $$o "$(DESTDIR)$(OVERLAYDIR)/`basename $$o`" || exit 1; \
+	done
+
 vcprop: tools/vcprop
 
 tools/vcprop: $(VCPROP_SRCS) $(VCPROP_HDRS)
@@ -113,10 +133,10 @@ man-lint:
 	mandoc -T lint -W warning man/*.4
 
 clean:
-	rm -f tools/vcprop tools/wdograte tools/gpiocount
+	rm -f tools/vcprop tools/wdograte tools/gpiocount $(OVERLAYS)
 	-cd tools/wdogpeek && $(MAKE) clean
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 
-.PHONY: help test shellcheck coverage kcheck modules install uninstall vcprop \
+.PHONY: help overlays install-overlays test shellcheck coverage kcheck modules install uninstall vcprop \
 	wdograte gpiocount wdogpeek man-lint clean
