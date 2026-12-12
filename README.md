@@ -58,7 +58,7 @@ Each module has a manual page (`man rpitemp`).
 | `rpigio` | gpio(4) with `WL_ON` (pin 28) and `BT_ON` (pin 29) as outputs; writes only with the loader tunable `hw.rpigio.write=1` |
 | `rpipower` | `dev.rpipower.0.domain.*`: state of the power domains; switching only with the loader tunable `hw.rpipower.allow_control=1`, and the firmware refuses most domains. `dev.rpipower.0.throttled.*`: under-voltage, frequency cap, throttling and temperature limit, now and since boot; the Pi 4 firmware does not provide them |
 | `rpiclk` | `dev.rpiclk.0.gp0` to `gp2` with `.source`, `.mash`, `.rate`, `.enable`; writes only with the loader tunable `hw.rpiclk.allow_control=1` |
-| `rpiauxspi` | spibus(4) on SPI1 and SPI2. Set the pins to `alt4` first (`sysctl dev.gpio.0.pin.21.function=alt4`, the same for 18 to 20) |
+| `rpiauxspi` | spibus(4) on SPI1 and SPI2. Set the pins to `alt4` first (`sysctl dev.gpio.0.pin.21.function=alt4`, the same for 18 to 20). For `/dev/spigen*` on SPI1 run `make overlays install-overlays` and add `dtoverlay=rpi-spi1-spigen` to `config.txt`; the overlay is not tested on a board and takes the I2S pins |
 | `rpibscs` | `/dev/rpibscs0`: read what the I2C master wrote, write what it reads. Off until `hw.rpibscs.enable=1` |
 | `rpipmic` | `dev.rpipmic.0.{temperature,tempRaw,an0,an1}`, read only. Off until `hw.rpipmic.enable=1`; needs an I2C controller enabled in `config.txt` |
 

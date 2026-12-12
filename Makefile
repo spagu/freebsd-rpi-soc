@@ -17,7 +17,7 @@ INSTALL ?=	install
 # from OVERLAYDIR on the FAT partition through dtoverlay=NAME in config.txt.
 # DTC is FreeBSD's dtc(1) or the device-tree-compiler one; both take -@.
 DTC ?=		dtc
-OVERLAYDIR ?=	/boot/msdos/overlays
+OVERLAYDIR ?=	/boot/efi/overlays
 OVERLAYS =	overlays/rpi-spi1-spigen.dtbo
 
 # Userland probe of /dev/vcio (tools/vcprop.c); runs as root on a board
@@ -138,5 +138,6 @@ clean:
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 
-.PHONY: help overlays install-overlays test shellcheck coverage kcheck modules install uninstall vcprop \
+.PHONY: help test shellcheck coverage kcheck modules install uninstall \
+	overlays install-overlays vcprop \
 	wdograte gpiocount wdogpeek man-lint clean

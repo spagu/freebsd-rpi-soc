@@ -10,10 +10,13 @@ All notable changes to this project will be documented in this file.
 - `tools/gpiocount` (`make gpiocount`): frequency and duty cycle of a pin without a scope or counter. `-s` samples the level of the pin itself, whatever its function; without `-s` it counts edge events on an input wired to the output.
 - `patches/0004`: the stock PWM clock driver assumes 500 MHz on the Pi 4, so PWM runs 1.5 times too fast there. Compiles, not run.
 - `patches/0005`: the stock `bcm2835_rng` never registers its entropy source, so random(4) drops its data on the Pi 4, Zero 2 W, Pi 3 B and Pi 2 B. `patches/0006` is the same change for a tree with 0002.
+- `overlays/rpi-spi1-spigen.dts` (#3): SPI1 on GPIO18 to 21 with a spigen(4) device; `make overlays`, `make install-overlays`. No board has booted with it.
+- `tools/auxspi-loop.sh` (#3): `-w` tests SPI1 without a wire, `-a` looks for edges on SCLK, MOSI and chip select.
 - `rpifreq` (#6): read-only `dev.rpifreq.0.throttled.*`, `pmic.temperature`, `pmic.volts.<rail>` (mV) and `pmic.amps.<rail>` (mA) on the Pi 5, from the firmware through the module's own mailbox client. `tools/gencmd-check.sh` checks them. Not run on a Pi 5.
 - `rpipower` (#6, step 2): `dev.rpipower.0.throttled.raw` and `.now.` / `.since_boot.` `{under_voltage, arm_freq_capped, throttled, soft_temp_limit}`, the firmware's `get_throttled` answer (bits 0-3 now, 16-19 since boot), read only. Only the fixed command is sent through `bcm2835_firmware_property()`; 1024-byte buffer on the heap; reads cached for 1 s. The nodes are created only when the firmware answers at attach (the Pi 4 firmware answers `EIO`: no nodes, module attaches, one log line). Shared code moved to `driver/common/rpisoc_gencmd.[ch]` (value buffer, reply decoder, `get_throttled` parser) and used by `tools/vcprop gencmd` too; `vcpropThrottledParse` and the `vcprop` gencmd constants are now `rpisoc*` / `RPISOC_*`. Host tests at 100% of `rpisoc_gencmd.c`; `make kcheck` covers it; man page `rpipower.4`. **[M]** On the Pi 3 B the module builds, the nodes read 0 like `vcprop gencmd get_throttled`, 20 of 20 load cycles; on the Pi 4 it logs the `EIO`, creates no nodes and attaches, 20 of 20. A nonzero flag has not been seen on a board.
 
 ### Changed
+- `rpipower` and `rpifreq` share the code for the throttling flags (`driver/common/rpisoc_fwq.[ch]`).
 - `tools/clk-pin.sh` (#2) and `tools/pwm-check.sh` (#11) measure the pin with `gpiocount -s`, so they need neither a counter nor a wire; `-j PIN` uses a jumper wire to a free input. `RPISOC_READINGS` is gone.
 - README rewritten for installing and using the modules; measurements stay in `docs/modules.md`.
 
@@ -29,7 +32,7 @@ All notable changes to this project will be documented in this file.
 - Pi 2 B v1.1, 15.2-RELEASE armv7: `rpitemp` phase 4 10 of 10, `rpipower` phase 5 7 of 7 (read only), 20 of 20 load and unload cycles for each of the six modules, `vcprop gencmd` answers.
 - Pi 4, watchdog countdown rate (patch 0003 check 2), armed with `watchdog -t 8` and read kernel-side through `tools/wdogpeek`: 62 500 ticks/s, not the 65 536 that `bcmwd` and `rpiwdog` assume, 3 of 3 runs, residual 0.3 ticks or less; a timeout runs about 4.9 % longer than requested. `watchdog -t 0` disarmed it every time, no reset. The Pi 5 with `rpiwdog` gives the same rate, 3 of 3. 
 - Pi 4, `rpibscs` read-only (#4): builds on the board, attach writes no register and changes no pin, block at `0xfe214000` and GPIO at `0xfe200000`, `regs` at the reset values (`CR` 0, `SLV` 0, `FR` `0x12`, `RSR` 0), GPIO8 to 11 and GPIO18 to 21 all `input` before and after, 20 of 20 load and unload cycles with nothing left behind, Wi-Fi up. The enabled path and the master-side checks are still open.
-- Zero 2 W: `vcprop` tags and `gencmd` answer (#5, #6), `rpipower` shows the throttling flags, `rpiclk`, `rpibscs` and `rpiauxspi` load and unload 20 of 20.
+- Zero 2 W: `vcprop` tags and `gencmd` answer (#5, #6), `rpipower` shows the throttling flags and passes phase 5 (7 of 7), `rpiclk`, `rpibscs` and `rpiauxspi` load and unload 20 of 20.
 - Patch 0005 as a module on the Pi 2 B v1.1: the RNG data reaches random(4).
 - Pi 5: the fan follows the temperature under load with `rpitemp` and `rpifreq` loaded; `efirtc` provides the clock (#8); `vcprop` gets `ENXIO`, there is no mailbox device under ACPI (#5, #6).
 - `rpiclk` output on GPIO4 (#2): right frequency on the Pi 3 B, Pi 4, Zero 2 W and Pi 2 B v1.1, with and without MASH.
