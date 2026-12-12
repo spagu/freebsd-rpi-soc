@@ -31,6 +31,8 @@ All notable changes to this project will be documented in this file.
 - Patch 0005 as a module on the Pi 2 B v1.1: the RNG data reaches random(4).
 - Pi 5: the fan follows the temperature under load with `rpitemp` and `rpifreq` loaded; `efirtc` provides the clock (#8); `vcprop` gets `ENXIO`, there is no mailbox device under ACPI (#5, #6).
 - `rpiclk` output on GPIO4 (#2): right frequency on the Pi 3 B, Pi 4, Zero 2 W and Pi 2 B v1.1, with and without MASH.
+- Zero 2 W, `bcm283x_pwm` with `dtoverlay=pwm` (#11): frequency and duty cycle right.
+- Pi 5 without `force_turbo`: the firmware keeps 1500 MHz under load, `rpifreq` sets 2400 MHz.
 - Pi 4, `bcm283x_pwm` with `dtoverlay=pwm` (#11): duty cycle right, frequency 1.5 times too high (patch 0004).
 - Pi 2 B v1.1: `rpiauxspi` attaches SPI1 with the pins on alt4 (#3), no transfer run; `vcprop` reads serial, MAC, revision and customer OTP (#5); a kernel with `bcm2835_rng` built in boots and attaches `bcmrng0` (#12).
 - Pi 3 B, `rpibscs` read-only (#4): loads, block at `0x3f214000` and GPIO at `0x3f200000` (translated from `0x7e214000` and `0x7e200000`), `regs` read as the reset values (`CR` 0, `SLV` 0, `FR` `0x12`, `RSR` 0), GPIO18 to 21 `input` before, loaded and after; 20 of 20 load and unload cycles, `kldstat` identical, Wi-Fi associated. The enabled path was not run.

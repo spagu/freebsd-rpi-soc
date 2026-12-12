@@ -110,7 +110,7 @@ Measured on the Pi 5 **[M]**:
 
 - With no tunable set, the module attaches with route `mailbox` and `hw.rpifreq.mailbox` reads 1, 2 of 2 loads; with `hw.rpifreq.mailbox=0` attach returns `ENXIO` and says the client is off, 1 of 1; with `hw.rpifreq.mailbox=1` it attaches as by default, 1 of 1. Every load unloaded cleanly, and `rp1fan` kept reading the temperature with no invalid reading throughout.
 - `force_turbo` in `config.txt` decides the level count; see below.
-- The read-back is the firmware's reported value. That the real clock follows is backed only by a coarse benchmark: 8.0 M at 2400 MHz against 5.0 M at 1500 MHz, a ratio of about 1.6. [U] Check: a calibrated benchmark per level, or the clock read by another means.
+- The read-back is the firmware's reported value. The real clock follows: the same loop runs 1.60 times faster at 2400 than at 1500 MHz, the ratio of the two rates.
 - `rpifreq` and `rpitemp` load side by side, and beside `rp1fan`: under full load for 8 minutes the board rose from 47 to 60 °C, the fan went from 3530 to about 6200 rpm at 59 °C and back after the load, and `rpitemp` stayed within 1.5 °C of `rp1fan`.
 
 ### force_turbo on the Pi 5
@@ -121,7 +121,7 @@ Measured on the Pi 5 **[M]**:
 | no `force_turbo` | 1500 / 2400 MHz **[M]** | 10: 1500 to 2400 MHz **[M]** | 1500 MHz, system idle **[M]** | 1500 to 2400 MHz under load **[M]** |
 
 - The vendor's `config.txt` documentation (overclocking section) gives the Pi 5 defaults `arm_freq` 2400 and `arm_freq_min` 1500, and says `force_turbo=1` "forces maximum frequencies even when the Arm cores are not busy" **[R]**. The measured min and max match those defaults.
-- Without the module nothing in FreeBSD asks for a rate: there is no `dev.cpu.0.freq` and `powerd` has no driver **[M]**. The clock found at attach is the firmware's own choice: 2400 MHz with `force_turbo=1`, 1500 MHz idle without it **[M]**. [U] Whether the firmware raises the clock under load on its own without `force_turbo`. Check: remove `force_turbo`, run a CPU load without the module, load `rpifreq` during the load and read `dev.cpu.0.freq` before `powerd` or any set (attach reads the current rate without changing it).
+- Without the module nothing in FreeBSD asks for a rate: there is no `dev.cpu.0.freq` and `powerd` has no driver **[M]**. The clock found at attach is the firmware's own choice: 2400 MHz with `force_turbo=1`, 1500 MHz idle without it **[M]**. Without `force_turbo` the firmware does not raise the clock under load by itself **[M]**: with three cores busy `rpifreq`, loaded during the load, finds 1500 MHz, and a fixed loop takes 2.77 s without the module, idle or loaded, the same as at 1500 MHz, against 1.73 s at 2400 MHz. So a Pi 5 without `force_turbo=1` needs `rpifreq` and `powerd` to run faster than 1500 MHz.
 - With `force_turbo=1`, setting the one level reads back 2400 MHz **[M]**.
 
 ## rpiwdog
@@ -504,7 +504,7 @@ POSIX `sh` and `awk` in `tools/`, run as root on the board. Each prints a last l
 
 ### PWM on the header with the stock driver
 
-The node is `disabled` by default; `dtoverlay=pwm` in `config.txt` enables it and puts GPIO18 on alt5. On the Pi 4 **[M]** `dev.pwm.0` then attaches and the duty cycle is right (25.000, 50.000 and 75.001 %), but every frequency is 1.5 times what was asked: 150.001, 600.006 and 1500.036 Hz for 100, 400 and 1000 Hz. The cause is the stock clock driver, which divides 500 MHz where the BCM2711 behaves as 750 MHz; [patch 0004](../patches/README.md#0004-pwm-clock-of-the-pi-4) corrects it. Until then set `dev.pwm.0.freq` to two thirds of the wanted clock, or the period to 1.5 times. The other boards have the BCM2835 clock the driver was written for and have not been run **[U]**.
+The node is `disabled` by default; `dtoverlay=pwm` in `config.txt` enables it and puts GPIO18 on alt5. On the Pi 4 **[M]** `dev.pwm.0` then attaches and the duty cycle is right (25.000, 50.000 and 75.001 %), but every frequency is 1.5 times what was asked: 150.001, 600.006 and 1500.036 Hz for 100, 400 and 1000 Hz. The cause is the stock clock driver, which divides 500 MHz where the BCM2711 behaves as 750 MHz; [patch 0004](../patches/README.md#0004-pwm-clock-of-the-pi-4) corrects it. Until then set `dev.pwm.0.freq` to two thirds of the wanted clock, or the period to 1.5 times. On the Zero 2 W **[M]** frequency and duty are both right: 100.002, 400.009 and 1000.020 Hz, 24.999, 50.000 and 75.000 %, 16 of 16 steps. The Pi 3 B and the Pi 2 B have the same clock as the Zero 2 W and have not been run **[U]**.
 
 The bench scripts (`clk-pin.sh`, `auxspi-loop.sh`, `pwm-check.sh`, `rtc-check.sh`, `nvme-check.sh`) are for the owner at the board. Each takes `-n` (print the commands and change nothing, no root needed), is run after the caller took the board lock (`board-lock acquire`; the script does not), prints one `STEP <name> PASS|FAIL` line per step and the usual `RESULT` line, and exits 0 (all passed), 1 (a step failed), 2 (usage, root or `RPISOC_OWNER_PRESENT` missing) or 3 (refused with nothing changed; `nvme-check.sh` has no exit 3). The helpers are in `tools/lib-operator.sh` (step lines, error maths) and `tools/lib-jumper.sh` (the pin measurement of `clk-pin.sh` and `pwm-check.sh`).
 
