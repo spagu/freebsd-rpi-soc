@@ -53,7 +53,7 @@ Each module has a manual page (`man rpitemp`).
 | --- | --- |
 | `rpitemp` | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
 | `rpifreq` | cpufreq(4): `dev.cpu.0.freq` and its levels, 1500 to 2400 MHz. With `force_turbo=1` in `config.txt` there is one level, 2400 MHz; without it a Pi 5 stays at 1500 MHz until `rpifreq` and `powerd(8)` run |
-| `rpiwdog` | watchdog(9), timeouts up to 15.99 s: run `watchdogd -t 8` |
+| `rpiwdog` | watchdog(9), timeouts up to 8.59 s: run `watchdogd -t 8` |
 | `rpirng` | a random(4) source |
 | `rpigio` | gpio(4) with `WL_ON` (pin 28) and `BT_ON` (pin 29) as outputs; writes only with the loader tunable `hw.rpigio.write=1` |
 | `rpipower` | `dev.rpipower.0.domain.*`: state of the power domains; switching only with the loader tunable `hw.rpipower.allow_control=1`, and the firmware refuses most domains. `dev.rpipower.0.throttled.*`: under-voltage, frequency cap, throttling and temperature limit, now and since boot; the Pi 4 firmware does not provide them |
