@@ -105,6 +105,15 @@ Registers a cpufreq(4) driver on `cpu0` of the Pi 5, so `dev.cpu.0.freq`, `dev.c
 | `hw.rpifreq.step_mhz` | loader tunable, step between levels, default 100 |
 | `hw.rpifreq.mailbox` | loader tunable for the own mailbox client: -1 (default) board profile decides, on for the Pi 5; 0 off; 1 on. After attach it reads 1 or 0, the state in use |
 | `hw.rpifreq.route` | `firmware` or `mailbox`, empty when not attached |
+| `dev.rpifreq.0.throttled.raw`, `.now.<flag>`, `.since_boot.<flag>` | the firmware's `get_throttled`, the same nodes as [`dev.rpipower.0.throttled`](#rpipower) |
+| `dev.rpifreq.0.pmic.temperature` | temperature of the power management chip |
+| `dev.rpifreq.0.pmic.volts.<rail>`, `.amps.<rail>` | voltage in mV and current in mA of each rail the firmware names |
+
+#### Firmware measurements (issue #6)
+
+The `throttled` and `pmic` nodes come from three fixed read-only firmware commands, `get_throttled`, `measure_temp pmic` and `pmic_read_adc`, sent through the module's own mailbox client. They exist on the route `mailbox` only, and only for a command the firmware answered at attach; for one it did not, the module logs one line and attaches without those nodes. No command text is reachable from userland. Answers are cached for 1 s, errors too.
+
+The code is `driver/rpifreq/rpifreq_gencmd.c`; the cache and the `throttled` nodes are `driver/common/rpisoc_fwq.[ch]`, shared with `rpipower`, and the answer parsers `driver/common/rpisoc_fwtext.[ch]`, host-tested in `tests/test_fwtext.c`. The module builds for arm64 with `-Werror` **[M]**. It has not run on a Pi 5, and the text of the two PMIC answers is taken from the vendor's description **[U]**; check with `tools/gencmd-check.sh`.
 
 Measured on the Pi 5 **[M]**:
 
@@ -193,7 +202,7 @@ Power domains of the Pi 4 and Zero 2 W, the device tree node `raspberrypi,bcm283
 
 #### get_throttled sysctls (issue #6, step 2)
 
-`rpipower_throttled.c` sends the fixed firmware command `get_throttled` (tag `0x00030080`, the value buffer of `tools/vcprop gencmd`) through `bcm2835_firmware_property()` and shows the answer as the `throttled` nodes above. It was put in `rpipower` because that module already attaches on the Pi 3 B, Pi 4 and Zero 2 W with the tree's firmware device and no other module does: `rpifreq` attaches only where the profile has a mailbox address (the Pi 5, with its own client) **[R]** `rpifreqIdentify()`, and that client's buffer holds 9 words, not 256.
+`rpipower_throttled.c` sends the fixed firmware command `get_throttled` (tag `0x00030080`, the value buffer of `tools/vcprop gencmd`) through `bcm2835_firmware_property()` and shows the answer as the `throttled` nodes above. It was put in `rpipower` because that module already attaches on the Pi 3 B, Pi 4 and Zero 2 W with the tree's firmware device and no other module does: `rpifreq` attaches only where the profile has a mailbox address (the Pi 5, with its own client) **[R]** `rpifreqIdentify()`, and offers [the same nodes there](#firmware-measurements-issue-6).
 
 - Only the fixed command string is ever sent, no command text is reachable from userland. The value buffer layout and the answer parser are `driver/common/rpisoc_gencmd.[ch]`, shared with `tools/vcprop` (host-tested in `tests/test_vcgencmd.c`).
 - Buffer: `bcm2835_firmware_property()` mallocs the message (`M_WAITOK`) and its only size rule is a length that is a multiple of 4 **[R]** `sys/arm/broadcom/bcm2835/bcm2835_firmware.c`; the 1024-byte value buffer and the decoded reply (about 2 KiB together) are on the heap in the module, not the stack.
@@ -280,7 +289,7 @@ vcprop gencmd get_throttled             # a read-only firmware command, tag 0x00
 - Exit: 0 a reply (also with a nonzero status word), 3 `EIO` from the device (the firmware did not answer the tag, as `vcprop unknown`), 1 other errors or a reply whose code or tag is wrong, 2 usage or command not allowed.
 - Pi 3 B **[M]** (firmware `0x6414467a`): `get_throttled` gives `throttled=0x0`; `version` the firmware build line; `measure_temp` `temp=49.4'C`, matching `dev.cpu.0.temperature`; `measure_volts core` `volt=1.2813V`; `measure_clock arm` `frequency(48)=1200126000`; all status 0. `measure_temp pmic` answers the SoC temperature there (no such PMIC on the board).
 - Pi 4 **[M]** (firmware `0x603793c0`): the tag gets `EIO` (`mbox response error`) with every request layout tried, the text at word 0 or after a 0 word, length n + 1 or 1024: this firmware does not know it. The mailbox answers normally after. A newer firmware may; not tried.
-- Pi 2 B **[M]**: `get_throttled` `0x0`, `measure_temp` and `version` answer. Pi 5 **[M]**: `ENXIO`, as for every tag, so `measure_temp pmic` and `pmic_read_adc` cannot be read with this tool. A route would be `rpifreq`'s own mailbox client with a 1024-byte buffer.
+- Pi 2 B **[M]**: `get_throttled` `0x0`, `measure_temp` and `version` answer. Pi 5 **[M]**: `ENXIO`, as for every tag, so `measure_temp pmic` and `pmic_read_adc` cannot be read with this tool; [`rpifreq` offers them as sysctls](#firmware-measurements-issue-6).
 - Zero 2 W **[M]**: `get_throttled` `0x0`, `version`, `measure_temp` (42.4 °C), `measure_volts core` and `measure_clock arm` answer, status 0.
 - Code: `tools/vcprop_gencmd.[ch]` (allow-list, message header, run), `tools/vcprop_throttled.[ch]` (flag lines), dispatched from `vcpropRun()`; the value buffer and `get_throttled` parser are `driver/common/rpisoc_gencmd.[ch]`, shared with the kernel (`rpipower_throttled.c`).
 
@@ -492,6 +501,7 @@ POSIX `sh` and `awk` in `tools/`, run as root on the board. Each prints a last l
 | `phase0-recon.sh BOOT_DIR OUT_DIR` | Pi 5 | read only: PM, RNG, mailbox and firmware nodes of the boot-partition device trees, `_CPC`/`_PSS` in ACPI, firmware device, `/dev/vcio` |
 | `phase1-temp-vs-fan.sh` | Pi 5 | `rpitemp` beside `rp1fan`: 1000 samples within `RPISOC_TOLERANCE` (default 4.0 °C) of the fan module's reading, 20 load and unload cycles, fan running before and after |
 | `phase2-freq.sh [--powerd]` | Pi 5 | `rpifreq` with `rpitemp` beside it: every level set and read back, temperature and a benchmark per level, optionally `powerd` under load |
+| `gencmd-check.sh [-n]` | Pi 5 | the `throttled` and `pmic` nodes of `rpifreq` (#6): present, values in range, 200 reads of every node beside `dev.cpu.0.freq`, 20 load and unload cycles, fan running before and after. Loads `rpifreq` itself and stops when it is already loaded |
 | `phase3-rng.sh` | Pi 5 | `rpirng` among the random(4) sources, its counters growing while `/dev/random` is read |
 | `phase3-wdog.sh [--hang]` | Pi 5 | `rpiwdog` armed by `watchdogd -t 8` and disarmed when it stops; `--hang` resets the board and runs only with `RPISOC_OWNER_PRESENT=1` |
 | `phase4-temp-vs-fw.sh` | Pi 4, Zero 2 W | `hw.rpitemp` against the firmware's `dev.cpu.0.temperature`, 1000 samples, 20 cycles; on the Pi 4 which valid bit is set |

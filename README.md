@@ -52,7 +52,7 @@ Each module has a manual page (`man rpitemp`).
 | Module | Gives |
 | --- | --- |
 | `rpitemp` | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
-| `rpifreq` | cpufreq(4): `dev.cpu.0.freq` and its levels, 1500 to 2400 MHz. With `force_turbo=1` in `config.txt` there is one level, 2400 MHz; without it a Pi 5 stays at 1500 MHz until `rpifreq` and `powerd(8)` run |
+| `rpifreq` | cpufreq(4): `dev.cpu.0.freq` and its levels, 1500 to 2400 MHz. With `force_turbo=1` in `config.txt` there is one level, 2400 MHz; without it a Pi 5 stays at 1500 MHz until `rpifreq` and `powerd(8)` run. `dev.rpifreq.0.throttled.*` (under-voltage and throttling flags) and `dev.rpifreq.0.pmic.*` (temperature, rail voltages and currents) are not tested on the board |
 | `rpiwdog` | watchdog(9), timeouts up to 8.59 s: run `watchdogd -t 8` |
 | `rpirng` | a random(4) source |
 | `rpigio` | gpio(4) with `WL_ON` (pin 28) and `BT_ON` (pin 29) as outputs; writes only with the loader tunable `hw.rpigio.write=1` |
@@ -81,7 +81,7 @@ sysctl dev.rpiclk.0.gp0.enable=1
 | `make vcprop` | `tools/vcprop`: asks the firmware, read only, for the board serial number, MAC address, revision and customer OTP, and sends read-only commands such as `vcprop gencmd get_throttled`. `vcprop -l` lists the tags. The Pi 4 firmware does not answer `gencmd` |
 | `make gpiocount` | `tools/gpiocount`: frequency and duty cycle of a pin without a scope: `gpiocount -s 4` |
 | `make wdograte` | `tools/wdograte`: rate of the watchdog countdown |
-| `tools/clk-pin.sh`, `pwm-check.sh`, `auxspi-loop.sh`, `rtc-check.sh`, `nvme-check.sh` | tests on the board; `-n` prints the commands only ([list](docs/modules.md#on-board-test-scripts)) |
+| `tools/clk-pin.sh`, `pwm-check.sh`, `auxspi-loop.sh`, `rtc-check.sh`, `nvme-check.sh`, `gencmd-check.sh` | tests on the board; `-n` prints the commands only ([list](docs/modules.md#on-board-test-scripts)) |
 
 ## Development
 

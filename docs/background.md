@@ -57,5 +57,4 @@ Do not read SoC registers through `/dev/mem` on the boards. On the Pi 4 a read-o
 
 ## What is not known
 
-- Whether the firmware mailbox of the Pi 5 can be reached under ACPI. The address `rpifreq` assumes (`0x107c013880`), and the bus address the firmware expects for a message buffer, are **[U]**. Check: the device tree the Pi 5's firmware leaves on the boot partition. The board's UEFI firmware sources (`Bcm2712.h`, `Dsdt.asl`) do not describe the mailbox **[R]**. CPU frequency on the earlier boards goes through it.
 - Whether the ACPI tables of the Pi 5 offer CPU performance control by themselves (`_CPC` or `_PSS`); if they do, FreeBSD's ACPI drivers may be the route and no new code is needed. Check: `acpidump -dt`.
