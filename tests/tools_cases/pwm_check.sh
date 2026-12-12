@@ -26,7 +26,7 @@ case_pw_pass() {
 	pwBase
 	pwRun
 	expectRc 0
-	expectResult $pwName "pass=18 total=18"
+	expectResult $pwName "pass=16 total=16"
 	expectOut "STEP node PASS node /soc/pwm@7e20c000 status 'okay'"
 	expectOut 'STEP jumper PASS GPIO17 is an input and free'
 	expectOut 'STEP freqA PASS expected=1000 measured=1000 errPct=0.0000'
@@ -46,7 +46,12 @@ case_pw_pass() {
 case_pw_module_order() {
 	pwBase
 	pwRun
-	expect "clkman loaded before pwm" sh -c \
+	expect "the clock manager is left to the linker" sh -c \
+	    "! grep -q 'kldload bcm283x_clkman' '$STUB_STATE/calls'"
+	: >"$STUB_STATE/calls"
+	pwBase
+	RPISOC_PWM_MODULES="bcm283x_clkman bcm283x_pwm" pwRun
+	expect "modules unloaded in reverse order" sh -c \
 	    "grep '^kld' '$STUB_STATE/calls' | tr '\\n' ' ' | grep -q 'kldload bcm283x_clkman kldload bcm283x_pwm kldunload bcm283x_pwm kldunload bcm283x_clkman'"
 }
 
@@ -61,7 +66,7 @@ case_pw_no_status_property() {
 case_pw_dry_run() {
 	runTool pwm-check.sh -n -j 17
 	expectRc 0
-	expectOut '^DRY ofwdump -P status /soc/pwm@7e20c000'
+	expectOut '^DRY ofwdump -P status -S /soc/pwm@7e20c000'
 	expectOut '^DRY sysctl -n dev.gpio.0.pin.17.function; gpiocount -c 17'
 	expectOut 'dev.pwm.0.ratio=600 dev.pwm.0.mode=1'
 	expectOut 'gpiocount -e both -t 3 17 (C)'
@@ -99,7 +104,7 @@ case_pw_sample_pass() {
 	pwSampleBase
 	pwSampleRun
 	expectRc 0
-	expectResult $pwName "pass=18 total=18"
+	expectResult $pwName "pass=16 total=16"
 	expectOut "STEP jumper PASS GPIO18 reads 'alt5'; sampled in place"
 	expectOut 'STEP freqA PASS expected=100 measured=100 errPct=0.0000 tolPct=1.0 events=5000 usablePct=97.5 perHalf=42.0 boundPct=0.0123'
 	expectOut 'STEP C-duty PASS expected=75.0000 measured=75 diffPoints=0.0000 tolPoints=2.0 min=20.000 max=30.000 usablePct=97.5'
@@ -221,7 +226,7 @@ case_pw_node_disabled() {
 case_pw_node_override() {
 	pwBase
 	RPISOC_PWM_NODE=/soc/pwm@x pwRun
-	expectCall 'ofwdump -P status /soc/pwm@x'
+	expectCall 'ofwdump -P status -S /soc/pwm@x'
 }
 
 case_pw_module_load_fails() {

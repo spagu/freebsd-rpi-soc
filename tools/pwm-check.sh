@@ -41,14 +41,16 @@
 #             input, edge capable, no interrupt); read only, refused
 #             otherwise (exit 3, nothing changed).  Sampling: the output
 #             pin reads function alt*, else exit 3, nothing changed
-#   3 load    bcm283x_clkman, then bcm283x_pwm (RPISOC_PWM_MODULES)
+#   3 load    bcm283x_pwm (RPISOC_PWM_MODULES); it depends on the clock manager
+#             driver, which arm64 GENERIC has built in and the linker loads
+#             elsewhere
 #   4 attach  dev.pwm.0.freq exists (a disabled node attaches nothing: exit 3)
 #             and mode reads 0
 #   5 set A, B, C   mode=0, freq, period, ratio, then mode=1, then gpiocount
 #             -e both; the frequency is checked against dev.pwm.0.pwm_freq
 #             and the mean duty against ratio/period
 #   6 restore dev.pwm.0.mode=0, read back as 0
-#   7 unload  both modules, newest first
+#   7 unload  what was loaded, newest first
 # Settings (PWM clock Hz, period, ratio), wire: A 1000000 1000 250 (1 kHz,
 # 25 %), B 1000000 1000 500 (1 kHz, 50 %), C 1000000 800 600 (1.25 kHz,
 # 75 %); sampling: A 1000000 10000 2500 (100 Hz, 25 %), B 1000000 2500 1250
@@ -73,7 +75,7 @@
 . "$(dirname "$0")/lib.sh"
 
 node=${RPISOC_PWM_NODE:-/soc/pwm@7e20c000}
-modules=${RPISOC_PWM_MODULES:-bcm283x_clkman bcm283x_pwm}
+modules=${RPISOC_PWM_MODULES:-bcm283x_pwm}
 tol=${RPISOC_PWM_TOL:-1.0}
 dutyTol=${RPISOC_PWM_DUTY_TOL:-2.0}
 settings="A:1000000:1000:250 B:1000000:1000:500 C:1000000:800:600"
@@ -101,7 +103,7 @@ shift $((OPTIND - 1))
 [ -n "$jumper" ] || settings=$sampleSettings
 
 plan() {
-	planLine "ofwdump -P status $node   (disabled stops the run)"
+	planLine "ofwdump -P status -S $node   (disabled stops the run)"
 	if [ -n "$jumper" ]; then
 		planLine "sysctl -n dev.gpio.0.pin.$jumper.function; gpiocount -c $jumper   (jumper input, read only)"
 		planCount="gpiocount -e both -t ${RPISOC_JUMPER_SECONDS:-3} $jumper"
@@ -180,7 +182,7 @@ applySetting() {
 duty() { awk -v p="$1" -v r="$2" 'BEGIN { printf "%.4f\n", r / p * 100 }'; }
 
 status=""
-if ! status=$(ofwdump -P status "$node" 2>/dev/null); then
+if ! status=$(ofwdump -P status -S "$node" 2>/dev/null); then
 	stepMust node 1 "no node at $node (set RPISOC_PWM_NODE)"
 fi
 case "$status" in
