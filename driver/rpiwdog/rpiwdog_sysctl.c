@@ -84,11 +84,11 @@ SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, armed_count,
     CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, &rpiwdog.armedCount, 0,
     rpiwdogSysctlField, "IU", "Number of times the watchdog was armed");
 
-/* hw.rpiwdog.ticks_left: the timer register, 1/65536 s per tick. */
+/* hw.rpiwdog.ticks_left: the timer register, 1/62500 s per tick. */
 SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, ticks_left,
     CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, &rpiwdog, 0,
     rpiwdogSysctlTicksLeft, "IU",
-    "Timer register, 20 bits in 1/65536 s; 0 when the block is not mapped");
+    "Timer register, 20 bits at 62500 per s; 0 when the block is not mapped");
 
 /* hw.rpiwdog.sample: "ticks ns", one instant; see rpiwdogSysctlSample(). */
 SYSCTL_PROC(_hw_rpiwdog, OID_AUTO, sample,
