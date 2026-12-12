@@ -10,10 +10,10 @@
  * protocol is rpifreq_mbox_hw.c, the message format rpifreq_prop.c.
  *
  * The buffer holds the largest message, the firmware command string tag
- * (rpifreqMboxGencmd(), about 1 KiB), and is 16-byte aligned and inside the profile's mailbox DMA
- * window; the firmware is handed its bus address in that window (Pi 5:
- * the first GiB, at bus 0xc0000000, as the soc bus's dma-ranges in the
- * firmware's device tree say [M]).  The CPU caches are
+ * (rpifreqMboxGencmd(), about 1 KiB).  It is 16-byte aligned and inside
+ * the profile's mailbox DMA window; the firmware is handed its bus address
+ * in that window (Pi 5: the first GiB, at bus 0xc0000000, as the soc bus's
+ * dma-ranges in the firmware's device tree say [M]).  The CPU caches are
  * written back and invalidated before the request and invalidated
  * after the reply; whether the firmware is coherent with them is
  * unknown [U: a wrong reply or a stale buffer would show as EIO from
