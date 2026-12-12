@@ -5,7 +5,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `tools/gpiocount` (`make gpiocount`): counts the edges on one input pin through the stock `gpioc(4)` event interface (`GPIOCONFIGEVENTS`, `GPIOSETCONFIG` with an edge interrupt, `read(2)` of `gpio_event_detail`) and prints frequency from the first and last timestamp and the edge count, and with `-e both` high time, low time and duty (mean, smallest, largest). Original pin flags are written back at exit and on SIGINT, SIGTERM and SIGHUP; a pin that is not an input needs `-F`, an alternate-function pin or one held by another descriptor is refused, `-c` only checks the pin; a full event fifo or two equal states in a row make the measurement fail (`overrun`). Maths in `tools/gpiocount_calc.c`, host tests `tests/test_gpiocount.c` at 100 % of the file. The practical rate limit is **[U]**.
+- `tools/clk-pin.sh -j PIN` (#2) and `tools/pwm-check.sh -j PIN` (#11) need no counter or scope any more: a jumper wire from GPIO4 (or the PWM pin) to a free GPIO input, read through `gpiocount`. Both check the input pin read only before anything is driven (function `input`, edge capable, no interrupt; exit 3 otherwise). `clk-pin.sh` runs at 5000 Hz (15000 Hz when the driver refuses it, as on the Pi 4's 54 MHz oscillator) with MASH 0 and at 1.2345 times that with MASH 1; `pwm-check.sh` runs 1 kHz 25 %, 1 kHz 50 % and 1.25 kHz 75 % and checks frequency and mean duty. New helper `tools/lib-jumper.sh`. Not run on a board yet; the jumper pin per board is **[U]**.
 - `rpipower` (#6, step 2): `dev.rpipower.0.throttled.raw` and `.now.` / `.since_boot.` `{under_voltage, arm_freq_capped, throttled, soft_temp_limit}`, the firmware's `get_throttled` answer (bits 0-3 now, 16-19 since boot), read only. Only the fixed command is sent through `bcm2835_firmware_property()`; 1024-byte buffer on the heap; reads cached for 1 s. The nodes are created only when the firmware answers at attach (the Pi 4 firmware answers `EIO`: no nodes, module attaches, one log line). Shared code moved to `driver/common/rpisoc_gencmd.[ch]` (value buffer, reply decoder, `get_throttled` parser) and used by `tools/vcprop gencmd` too; `vcpropThrottledParse` and the `vcprop` gencmd constants are now `rpisoc*` / `RPISOC_*`. Host tests at 100% of `rpisoc_gencmd.c`; `make kcheck` covers it; man page `rpipower.4`. **[M]** On the Pi 3 B the module builds, the nodes read 0 like `vcprop gencmd get_throttled`, 20 of 20 load cycles; on the Pi 4 it logs the `EIO`, creates no nodes and attaches, 20 of 20. A nonzero flag has not been seen on a board.
+
+### Changed
+- `tools/clk-pin.sh` and `tools/pwm-check.sh` no longer ask for counter readings: `RPISOC_READINGS`, `askReading` and `readingStep` are gone, and a run needs `-j PIN` (except `-n`). `pwm-check.sh` setting C is now 1 MHz, period 800, ratio 600 (1.25 kHz) instead of 10 kHz.
+
+### Fixed
+- `unloadModule` in `tools/lib.sh` overwrote the caller's `mod` variable, so `pwm-check.sh` named the wrong module in its `unload-` step lines.
 
 ### Tested
 

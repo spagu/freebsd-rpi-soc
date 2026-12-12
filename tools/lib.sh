@@ -209,11 +209,11 @@ loadModule() {
 
 unloadModule() {
 	kldunload "$1" || return 1
-	rest=""
-	for mod in $rpisocLoaded; do
-		[ "$mod" = "$1" ] || rest="$rest $mod"
+	unRest=""
+	for unMod in $rpisocLoaded; do
+		[ "$unMod" = "$1" ] || unRest="$unRest $unMod"
 	done
-	rpisocLoaded=${rest# }
+	rpisocLoaded=${unRest# }
 	logInfo "unloaded $1"
 }
 
@@ -255,3 +255,6 @@ cycleModule() {
 
 # shellcheck source=lib-operator.sh
 . "$rpisocLibDir/lib-operator.sh"
+
+# shellcheck source=lib-jumper.sh
+. "$rpisocLibDir/lib-jumper.sh"

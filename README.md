@@ -16,7 +16,7 @@ FreeBSD 15.1 GENERIC covers most of the SoC on a Raspberry Pi 4 Model B and a Pi
 ## State
 
 Ten modules are written: `rpitemp`, `rpifreq`, `rpiwdog`, `rpirng`, `rpipower`, `rpigio`, `rpiclk`, `rpibscs`, `rpiauxspi` and `rpipmic`. The first five build, install and run as described below; `rpigio` runs on the Pi 5 in check and use mode. The other four are for the Pi 3 B, Zero 2 W and Pi 4 (`rpipmic`: Pi 4 only). All ten build on the Pi 3 B with `-Werror`, and every symbol they import is in the kernel. Their board state differs:
-- `rpiclk` (GPCLK0-2) has run on the Pi 3 B: reads, refusals, GP0 start and stop, 20 of 20 load cycles. On the Pi 4 it loads read-only, refuses writes, and passed 20 of 20 cycles. The output on a pin against a counter is not measured yet.
+- `rpiclk` (GPCLK0-2) has run on the Pi 3 B: reads, refusals, GP0 start and stop, 20 of 20 load cycles. On the Pi 4 it loads read-only, refuses writes, and passed 20 of 20 cycles. The output on a pin, counted by the board itself over a jumper wire (`tools/gpiocount`), is not measured yet.
 - `rpipmic` (read-only PMIC temperature and ADC codes over I2C, off by default) has loaded on the Pi 3 B, 20 of 20 cycles, and attaches nothing there by design. On the Pi 4 it loads and attaches nothing (no I2C controller there, 20 of 20 cycles). Reading the PMIC needs an I2C controller enabled in `config.txt`.
 - `rpibscs` (BSC/SPI slave as an I2C peripheral) loads and unloads read-only on the Pi 4 (20 of 20 cycles), the transfer paths are not run; `rpiauxspi` (aux SPI1 and SPI2 as spibus(4)) has only been built. Their bench runs need a second board or a loop-back wire (`tools/auxspi-loop.sh`).
 
@@ -71,6 +71,7 @@ make coverage    # fails below 98% lines or branches per file
 make kcheck      # compile the _KERNEL branches against a FreeBSD sys/ tree (SYSDIR=/usr/src/sys by default)
 make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
 make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall (reruns kldxref on /boot/modules, KLDXREF= to override)
+make gpiocount   # tools/gpiocount: edge frequency and duty of a jumper-wired input pin through the stock gpioc(4) events, no scope or counter needed (FreeBSD)
 make wdograte    # tools/wdograte: WDOG countdown rate (ticks/s) from a "ticks ns" sysctl such as hw.rpiwdog.sample; make wdogpeek builds the test-only read-only module for boards where bcmwd holds the block (FreeBSD)
 make man-lint    # mandoc lint of man/*.4
 make shellcheck  # shellcheck -x -s sh on tools/*.sh
@@ -78,7 +79,9 @@ make vcprop      # tools/vcprop: read-only firmware property probe through /dev/
 kldload ./driver/rpitemp/rpitemp.ko && sysctl hw.rpitemp
 ```
 
-Bench scripts for the owner at the board, written and host-tested but not run on a board yet: `tools/clk-pin.sh` (`rpiclk` against a frequency counter), `tools/auxspi-loop.sh` (`rpiauxspi` loop-back), `tools/pwm-check.sh` (stock `bcm283x_pwm`), `tools/rtc-check.sh` (Pi 5 RTC through `efirtc` and the power button), `tools/nvme-check.sh` (Pi 5 NVMe on a PCIe HAT, read only). Each takes `-n` to print its commands; see [docs/modules.md](docs/modules.md#on-board-test-scripts).
+Bench scripts for the owner at the board, written and host-tested but not run on a board yet: `tools/clk-pin.sh -j PIN` (`rpiclk` GPCLK0 on GPIO4, counted over a jumper wire), `tools/auxspi-loop.sh` (`rpiauxspi` loop-back), `tools/pwm-check.sh -j PIN` (stock `bcm283x_pwm`, frequency and duty counted over a jumper wire), `tools/rtc-check.sh` (Pi 5 RTC through `efirtc` and the power button), `tools/nvme-check.sh` (Pi 5 NVMe on a PCIe HAT, read only). Each takes `-n` to print its commands; see [docs/modules.md](docs/modules.md#on-board-test-scripts).
+
+Testing without a scope or a counter: fit one jumper wire from the output pin under test (GPIO4 for `clk-pin.sh`, the PWM pin for `pwm-check.sh`) to a free GPIO input of the same board and pass that pin with `-j`. `tools/gpiocount` counts the edges through the stock `gpioc(4)` event interface and the scripts compare the result with the driver's own figures. Which input pin is free differs per board **[U]**: read `gpioctl -l` on the board first. The measurement is limited by the interrupt rate **[U]**, so the scripts run at a few kHz.
 
 To build and install one module, for example `rpitemp`, on FreeBSD 15.1 with kernel sources in `/usr/src/sys`:
 

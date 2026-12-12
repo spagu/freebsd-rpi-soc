@@ -19,6 +19,7 @@
 #   test_vcgencmd    tools/vcprop_gencmd.c, tools/vcprop_throttled.c,
 #                    driver/common/rpisoc_gencmd.c (command value buffer)
 #   test_wdograte    tools/wdograte_fit.c (WDOG countdown fit)
+#   test_gpiocount   tools/gpiocount_calc.c (edge frequency, duty, pin rules)
 #
 # `make test-tools` runs the stub-driven tests of the on-target scripts in
 # ../tools (POSIX sh and awk only; see the branch map in test_tools.sh).
@@ -32,7 +33,7 @@ TESTFLAGS =	-std=c11 -Wall -Wextra -Werror -O0 -g --coverage -I$(D)/common
 TESTS =		test_board test_temp test_freq_prop test_freq_levels \
 		test_freq_mbox test_wdog test_rng test_power_dom test_power_prop \
 		test_gio test_clk test_bscs test_auxspi test_pmic test_vcprop test_vcgencmd \
-		test_wdograte
+		test_wdograte test_gpiocount
 
 all: test
 
@@ -85,6 +86,9 @@ test_vcgencmd: test_vcgencmd.c check.h $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(
 test_wdograte: test_wdograte.c check.h $(T)/wdograte_fit.c $(T)/wdograte_fit.h
 	$(CC) $(TESTFLAGS) -I$(T) -o $@ test_wdograte.c $(T)/wdograte_fit.c -lm
 
+test_gpiocount: test_gpiocount.c check.h $(T)/gpiocount_calc.c $(T)/gpiocount_calc.h
+	$(CC) $(TESTFLAGS) -I$(T) -o $@ test_gpiocount.c $(T)/gpiocount_calc.c -lm
+
 test: $(TESTS)
 	./test_board
 	./test_temp
@@ -103,6 +107,7 @@ test: $(TESTS)
 	./test_vcprop
 	./test_vcgencmd
 	./test_wdograte
+	./test_gpiocount
 
 coverage: test
 	sh coverage.sh test_board rpisoc_board
@@ -129,6 +134,7 @@ coverage: test
 	sh coverage.sh test_vcgencmd vcprop_throttled
 	sh coverage.sh test_vcgencmd rpisoc_gencmd
 	sh coverage.sh test_wdograte wdograte_fit
+	sh coverage.sh test_gpiocount gpiocount_calc
 
 test-tools:
 	sh ./test_tools.sh

@@ -147,20 +147,39 @@
 #                                              p4_both_bits, p4_no_valid_bit
 #   cycles fail                                p4_cycles_fail
 #
-# tools/lib-operator.sh (through the three bench scripts)
-#   askReading: list, stdin, end of input,
-#     not a number                             ck_pass, ck_no_reading
-#   relErrPct (ok, EXPECTED 0 -> na), absDiff   ck_pass, pw_frequency_off,
+# tools/lib-operator.sh (through the bench scripts)
+#   relErrPct (ok, EXPECTED 0 -> na), absDiff   ck_pass, ck_counter_off,
+#                                              pw_frequency_off,
 #                                              pw_pwm_freq_unreadable
 #   stepDone pass / fail, stepMust stops        ck_pass, ck_kenv_fails
-#   readingStep: in tolerance, at the boundary,
-#     outside                                  ck_tolerance_boundary,
-#                                              ck_counter_off
 #   planLine, planEnd                          ck_dry_run, ax_dry_run, pw_dry_run
+#
+# tools/lib-jumper.sh (through clk-pin.sh and pwm-check.sh)
+#   jumperNeedPin: bad pin                     ck_usage, pw_usage_owner_root
+#   jumperFindTool: found / missing            ck_pass, ck_no_gpiocount,
+#                                              pw_no_gpiocount
+#   jumperPreflight: not an input, function
+#     unreadable, gpiocount -c refuses         ck_jumper_refused,
+#                                              pw_jumper_refused
+#   jumperMeasure / jumperField                ck_pass, pw_pass
+#   jumperFreqStep: in tolerance, boundary,
+#     outside, measurement failed (status,
+#     no output)                               ck_pass, ck_tolerance_boundary,
+#                                              ck_counter_off,
+#                                              ck_measurement_fails,
+#                                              pw_measurement_fails
+#   jumperDutyStep: in tolerance, boundary,
+#     outside, no duty keys, failed            pw_pass, pw_duty_off_and_boundary,
+#                                              pw_no_duty_keys,
+#                                              pw_measurement_fails
 #
 # tools/clk-pin.sh
 #   usage, dry run, owner, root                ck_usage, ck_dry_run,
 #                                              ck_needs_owner_and_root
+#   jumper pin refused (exit 3)                ck_jumper_refused
+#   low rate refused, next one tried;
+#     rate overrides                           ck_low_rate_retried_for_a_slow_divider,
+#                                              ck_rate_overrides
 #   kenv fails / prior value restored          ck_kenv_fails,
 #                                              ck_prior_kenv_restored
 #   load fails                                 ck_load_fails
@@ -173,9 +192,10 @@
 #   configuration fails (pin restored by the
 #     hook) / enable readback wrong            ck_config_fails_pin_restored,
 #                                              ck_enable_readback_wrong
-#   counter off, boundary, no reading          ck_counter_off,
+#   frequency off, boundary, measurement
+#     fails                                    ck_counter_off,
 #                                              ck_tolerance_boundary,
-#                                              ck_no_reading
+#                                              ck_measurement_fails
 #   GP0 busy after stop, not as found,
 #     unload fails, reload fails               ck_stop_busy, ck_not_as_found,
 #                                              ck_unload_fails, ck_reload_fails
@@ -209,12 +229,14 @@
 #     mode not 0 at attach                     pw_module_load_fails,
 #                                              pw_not_attached,
 #                                              pw_mode_not_zero_at_attach
+#   jumper pin refused (exit 3)                pw_jumper_refused
 #   set fails (mode hook), frequency off,
-#     duty off / boundary, no reading,
-#     pwm_freq unreadable                      pw_set_fails_mode_restored,
+#     duty off / boundary, measurement fails,
+#     no duty keys, pwm_freq unreadable        pw_set_fails_mode_restored,
 #                                              pw_frequency_off,
 #                                              pw_duty_off_and_boundary,
-#                                              pw_no_reading,
+#                                              pw_measurement_fails,
+#                                              pw_no_duty_keys,
 #                                              pw_pwm_freq_unreadable
 #   restore fails, unload fails, load order    pw_restore_fails,
 #                                              pw_unload_fails, pw_module_order

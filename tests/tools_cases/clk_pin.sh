@@ -4,70 +4,131 @@
 ckName=clk-pin
 ckGp=dev.rpiclk.0.gp0
 ckPin=dev.gpio.0.pin.4.function
+ckJump=dev.gpio.0.pin.17.function
 
-# ckBase: GP0 stopped, pin in, the unload writes GP0 back as found.
+# ckBase: GP0 stopped, GPIO4 an input, the jumper pin 17 a free input, the
+# unload writes GP0 back as found; gpiocount reads the two computed rates.
+# Every run needs -j 17: ckRun.
 ckBase() {
 	setOid $ckGp.enable 0
 	setOid $ckGp.source gnd
 	setOid $ckGp.mash 0
 	setOid $ckGp.rate 0
 	setOid $ckGp.busy 0
-	setOid $ckPin in
+	setOid $ckPin input
+	setOid $ckJump input
 	mkdir -p "$STUB_STATE/restore.rpiclk"
 	echo gnd >"$STUB_STATE/restore.rpiclk/$ckGp.source"
 	echo 0 >"$STUB_STATE/restore.rpiclk/$ckGp.mash"
 	echo 0 >"$STUB_STATE/restore.rpiclk/$ckGp.enable"
-	export RPISOC_OWNER_PRESENT=1 RPISOC_READINGS="1000000 1234567"
+	export RPISOC_OWNER_PRESENT=1
+	setCounts "$(countLine 5000)" "$(countLine 6172)"
 }
+
+# ckRun [ARG...]: clk-pin.sh with the jumper on pin 17.
+ckRun() { runTool clk-pin.sh -j 17 "$@"; }
 
 case_ck_pass() {
 	ckBase
-	runTool clk-pin.sh
+	ckRun
 	expectRc 0
-	expectResult $ckName "pass=17 total=17"
-	expectOut 'STEP counter1 PASS expected=1000000 measured=1000000 errPct=0.0000'
-	expectOut 'STEP counter2 PASS expected=1234567 measured=1234567'
-	expectOut 'computed rate 1234567 Hz (requested 1234567, MASH 1)'
+	expectResult $ckName "pass=18 total=18"
+	expectOut 'STEP jumper PASS GPIO17 is an input and free'
+	expectOut 'STEP counter1 PASS expected=5000 measured=5000 errPct=0.0000 tolPct=0.1 events=15000'
+	expectOut 'STEP counter2 PASS expected=6172 measured=6172'
+	expectOut 'computed rate 6172 Hz (requested 6172, MASH 1)'
+	expectOut 'lowRate=5000 fracRate=6172 jumper=17'
 	expectOut 'STEP asFound PASS'
 	expectCall "sysctl $ckPin=alt0"
-	expectCall "sysctl $ckPin=in"
+	expectCall "sysctl $ckPin=input"
+	expectCall 'gpiocount -c -f /dev/gpioc0 17'
+	expectCall 'gpiocount -f /dev/gpioc0 -t 3 -e rising 17'
 	expectCall 'kenv -u hw.rpiclk.allow_control'
 	expectClean
 }
 
 case_ck_dry_run() {
-	runTool clk-pin.sh -n
+	runTool clk-pin.sh -n -j 17
 	expectRc 0
 	expectOut "^DRY sysctl $ckPin=alt0"
+	expectOut '^DRY sysctl -n dev.gpio.0.pin.17.function; gpiocount -c 17'
+	expectOut 'gpiocount -e rising -t 3 17'
 	expectOut '^RESULT clk-pin pass=0 total=0 dryRun=1'
 	expect "no stub called" sh -c "[ ! -s '$STUB_STATE/calls' ]"
+	runTool clk-pin.sh -n
+	expectRc 0
+	expectOut 'gpiocount -c PIN'
 }
 
 case_ck_usage() {
 	runTool clk-pin.sh --bogus
 	expectRc 2
-	expectOut 'usage: clk-pin.sh \[-n\]'
+	expectOut 'usage: clk-pin.sh \[-n\] -j PIN'
+	runTool clk-pin.sh
+	expectRc 2
+	expectOut 'usage: clk-pin.sh'
+	runTool clk-pin.sh -j 17 extra
+	expectRc 2
+	runTool clk-pin.sh -j x
+	expectRc 2
+	expectOut "-j needs a pin number, got 'x'"
+	runTool clk-pin.sh -j 4
+	expectRc 2
+	expectOut 'GPCLK0 output itself'
 	RPISOC_CLK_TOL=x runTool clk-pin.sh -n
+	expectRc 2
+	RPISOC_CLK_RATE=x runTool clk-pin.sh -n
 	expectRc 2
 	RPISOC_CLK_FRAC_RATE=25000001 runTool clk-pin.sh -n
 	expectRc 2
 	expectOut 'at most 25000000'
+	RPISOC_CLK_FRAC_RATE=y runTool clk-pin.sh -n
+	expectRc 2
 }
 
 case_ck_needs_owner_and_root() {
 	ckBase
-	RPISOC_OWNER_PRESENT=0 runTool clk-pin.sh
+	RPISOC_OWNER_PRESENT=0 ckRun
 	expectRc 2
 	expectOut 'RPISOC_OWNER_PRESENT=1'
-	STUB_UID=4 runTool clk-pin.sh
+	STUB_UID=4 ckRun
 	expectRc 2
 	expectOut 'must run as root'
+}
+
+case_ck_no_gpiocount() {
+	ckBase
+	mv "$work/bin/gpiocount" "$work/bin/gpiocount.off"
+	RPISOC_GPIOCOUNT=/nonexistent ckRun
+	mv "$work/bin/gpiocount.off" "$work/bin/gpiocount"
+	expectRc 2
+	expectOut 'make gpiocount'
+}
+
+case_ck_jumper_refused() {
+	ckBase
+	setOid $ckJump alt0
+	ckRun
+	expectRc 3
+	expectOut "STEP jumper PASS refused: GPIO17 function is 'alt0', not 'input'"
+	expectOut 'outcome=refused'
+	expect "nothing changed" sh -c "! grep -q '^kenv\|^kld' '$STUB_STATE/calls'"
+	dropOid $ckJump
+	ckRun
+	expectRc 3
+	expectOut "function is 'unreadable'"
+	ckBase
+	setFlag gpiocount.checkfail
+	ckRun
+	expectRc 3
+	expectOut 'STEP jumper PASS refused: gpiocount -c: gpiocount: pin refused'
+	expect "nothing changed" sh -c "! grep -q '^kenv\|^kld' '$STUB_STATE/calls'"
 }
 
 case_ck_kenv_fails() {
 	ckBase
 	setFlag kenvfail
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP kenv FAIL'
 }
@@ -76,15 +137,37 @@ case_ck_prior_kenv_restored() {
 	ckBase
 	mkdir -p "$STUB_STATE/kenv"
 	echo 7 >"$STUB_STATE/kenv/hw.rpiclk.allow_control"
-	runTool clk-pin.sh
+	ckRun
 	expectRc 0
 	expectCall 'kenv hw.rpiclk.allow_control=7'
+}
+
+case_ck_low_rate_retried_for_a_slow_divider() {
+	ckBase
+	echo "sysctl: Numerical result out of range" >"$STUB_STATE/setfail/$ckGp.rate.5000"
+	setCounts "$(countLine 15000)" "$(countLine 18517)"
+	ckRun
+	expectRc 0
+	expectOut 'rate 5000 refused by the driver, trying the next'
+	expectOut 'low: computed rate 15000 Hz (requested 15000, MASH 0)'
+	expectOut 'STEP counter2 PASS expected=18517 measured=18517'
+	expectOut 'lowRate=15000 fracRate=18517'
+}
+
+case_ck_rate_overrides() {
+	ckBase
+	setCounts "$(countLine 8000)" "$(countLine 7000)"
+	RPISOC_CLK_RATE=8000 RPISOC_CLK_FRAC_RATE=7000 ckRun
+	expectRc 0
+	expectOut 'STEP counter1 PASS expected=8000'
+	expectOut 'STEP counter2 PASS expected=7000'
+	expectOut 'lowRate=8000 fracRate=7000'
 }
 
 case_ck_load_fails() {
 	ckBase
 	markFail kfail load.rpiclk
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP load FAIL'
 	expectCall 'kenv -u'
@@ -93,7 +176,7 @@ case_ck_load_fails() {
 case_ck_refused_when_enabled() {
 	ckBase
 	setOid $ckGp.enable 1
-	runTool clk-pin.sh
+	ckRun
 	expectRc 3
 	expectOut 'STEP idle PASS refused: GP0 is enabled at start'
 	expectOut 'outcome=refused'
@@ -104,7 +187,7 @@ case_ck_refused_when_enabled() {
 case_ck_pin_unreadable() {
 	ckBase
 	dropOid $ckPin
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP pinRead FAIL'
 }
@@ -112,7 +195,7 @@ case_ck_pin_unreadable() {
 case_ck_pin_already_alt0() {
 	ckBase
 	setOid $ckPin alt0
-	runTool clk-pin.sh
+	ckRun
 	expectRc 0
 	expectOut "STEP pin PASS GPIO4 reads alt0 (was 'alt0')"
 	expectNoOut 'STEP pinBack'
@@ -122,7 +205,7 @@ case_ck_pin_already_alt0() {
 case_ck_pin_refused() {
 	ckBase
 	echo "sysctl: not permitted" >"$STUB_STATE/setfail/$ckPin"
-	runTool clk-pin.sh
+	ckRun
 	expectRc 3
 	expectOut 'STEP pin PASS refused: cannot set GPIO4 to alt0 with sysctl'
 	expectOut 'overlay or pinctrl'
@@ -132,59 +215,67 @@ case_ck_pin_refused() {
 case_ck_pin_readback_wrong() {
 	ckBase
 	setFlag "noset/$ckPin"
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
-	expectOut "STEP pin FAIL GPIO4 reads alt0 (was 'in')"
+	expectOut "STEP pin FAIL GPIO4 reads alt0 (was 'input')"
 }
 
 case_ck_config_fails_pin_restored() {
 	ckBase
 	echo "sysctl: Numerical result out of range" >"$STUB_STATE/setfail/$ckGp.rate"
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP start1 FAIL'
-	expectCall "sysctl $ckPin=in"
+	expectOut 'rate 15000 refused by the driver'
+	expectCall "sysctl $ckPin=input"
 	expectClean
 }
 
 case_ck_enable_readback_wrong() {
 	ckBase
 	setFlag "noset/$ckGp.enable"
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP start1 FAIL'
 }
 
 case_ck_counter_off() {
 	ckBase
-	RPISOC_READINGS="1100000 1234567" runTool clk-pin.sh
+	setCounts "$(countLine 5500)" "$(countLine 6172)"
+	ckRun
 	expectRc 1
-	expectOut 'STEP counter1 FAIL expected=1000000 measured=1100000 errPct=10.0000'
+	expectOut 'STEP counter1 FAIL expected=5000 measured=5500 errPct=10.0000'
 	expectOut 'STEP counter2 PASS'
 }
 
 case_ck_tolerance_boundary() {
 	ckBase
-	RPISOC_CLK_TOL=0.1 RPISOC_READINGS="1001000 1234567" runTool clk-pin.sh
+	setCounts "$(countLine 5005)" "$(countLine 6172)"
+	RPISOC_CLK_TOL=0.1 ckRun
 	expectRc 0
 	expectOut 'errPct=0.1000 tolPct=0.1'
 }
 
-case_ck_no_reading() {
+case_ck_measurement_fails() {
 	ckBase
-	RPISOC_READINGS="" runTool clk-pin.sh
+	setCounts 'gpiocount pin=17 edge=rising status=overrun events=16383 rising=16383 falling=0 spanS=3.000000 freqHz=5461.000 dropped=0' "$(countLine 6172)"
+	ckRun
 	expectRc 1
-	expectOut 'STEP counter1 FAIL no usable reading'
-	expectOut 'STEP counter2 FAIL no usable reading'
-	RPISOC_READINGS="abc 5" runTool clk-pin.sh
+	expectOut 'STEP counter1 FAIL no valid measurement: gpiocount rc=1 status=overrun'
+	expectOut 'failed measurement'
+	expectOut 'STEP counter2 PASS'
+	setCounts FAIL FAIL
+	ckRun
 	expectRc 1
-	expectOut 'STEP counter1 FAIL no usable reading'
+	expectOut 'STEP counter1 FAIL no valid measurement: gpiocount rc=1 status= gpiocount: read'
+	expectOut 'STEP counter2 FAIL no valid measurement'
+	expectClean
 }
 
 case_ck_stop_busy() {
 	ckBase
 	setOid $ckGp.busy 1
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP stop FAIL'
 }
@@ -192,7 +283,7 @@ case_ck_stop_busy() {
 case_ck_not_as_found() {
 	ckBase
 	rm -rf "$STUB_STATE/restore.rpiclk"
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP asFound FAIL'
 }
@@ -200,7 +291,7 @@ case_ck_not_as_found() {
 case_ck_unload_fails() {
 	ckBase
 	markFail kfail unload.rpiclk
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP unload FAIL'
 }
@@ -208,7 +299,7 @@ case_ck_unload_fails() {
 case_ck_reload_fails() {
 	ckBase
 	failNthLoad rpiclk 2
-	runTool clk-pin.sh
+	ckRun
 	expectRc 1
 	expectOut 'STEP reload FAIL'
 	expectOut 'STEP unload2 FAIL'

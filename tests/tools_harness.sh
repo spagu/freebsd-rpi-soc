@@ -6,7 +6,10 @@
 # $STUB_STATE:  val/OID  value printed by `sysctl -n OID`
 #               seq/OID  lines printed in turn, cyclic; a line FAIL = error
 #               fail/OID read error     noset/OID  set ignored
-#               setfail/OID  set refused, its text on stderr
+#               setfail/OID  set refused, its text on stderr;
+#               setfail/OID.VALUE  only that value is refused
+#               gpiocount.seq  result lines of gpiocount, in turn, cyclic;
+#               gpiocount.checkfail  gpiocount -c refuses (exit 3)
 #               loaded/MOD  loaded module
 #               kfail/load.MOD (empty or N), kfail/unload.MOD  kldload/kldunload fail
 #               calls    log of every stub call
@@ -55,6 +58,7 @@ for a in "$@"; do
 	esac
 	oid=${a%%=*}
 	[ ! -f "$S/setfail/$oid" ] || { cat "$S/setfail/$oid" >&2; exit 1; }
+	[ ! -f "$S/setfail/$oid.${a#*=}" ] || { cat "$S/setfail/$oid.${a#*=}" >&2; exit 1; }
 	if [ ! -f "$S/noset/$oid" ]; then
 		echo "${a#*=}" >"$S/val/$oid"
 		# a domain's enable also moves its state
@@ -262,6 +266,32 @@ echo $! >"$pf"
 echo $! >>"$S/pids"
 EOF2
 
+# gpiocount: -c checks the pin; otherwise the next line of gpiocount.seq is
+# the result, exit 0 only for "status=ok" (the real tool's rule); a line
+# FAIL prints nothing and exits 1
+stub gpiocount <<'EOF2'
+echo "gpiocount $*" >>"$S/calls"
+case " $* " in
+*" -c "*)
+	[ ! -f "$S/gpiocount.checkfail" ] || { echo "gpiocount: pin refused: the pin is not an input" >&2; exit 3; }
+	echo "gpiocount: pin usable"
+	exit 0
+	;;
+esac
+n=$(cat "$S/gpiocount.idx" 2>/dev/null || echo 0)
+echo $((n + 1)) >"$S/gpiocount.idx"
+total=$(wc -l <"$S/gpiocount.seq")
+line=$(sed -n "$((n % total + 1))p" "$S/gpiocount.seq")
+if [ "$line" = FAIL ]; then
+	echo "gpiocount: read: Input/output error" >&2
+	exit 1
+fi
+echo "$line"
+case "$line" in *status=ok*) exit 0 ;; esac
+echo "gpiocount: failed measurement" >&2
+exit 1
+EOF2
+
 # a busy-loop stand-in: records that it was told to stop
 stub busy <<'EOF2'
 echo $$ >>"$S/pids"
@@ -293,6 +323,18 @@ setFlagTo() { printf '%s\n' "$2" >"$STUB_STATE/$1"; }
 markFail() { : >"$STUB_STATE/$1/$2"; }
 failNthLoad() { printf '%s\n' "$2" >"$STUB_STATE/kfail/load.$1"; }
 markLoaded() { : >"$STUB_STATE/loaded/$1"; }
+# setCounts LINE...: the result lines gpiocount prints, one per measurement.
+setCounts() { printf '%s\n' "$@" >"$STUB_STATE/gpiocount.seq"; }
+
+# countLine FREQ [DUTY]: a result line of a valid measurement; with DUTY
+# (percent) the both-edge keys follow.
+countLine() {
+	if [ $# -ge 2 ]; then
+		printf 'gpiocount pin=17 edge=both status=ok events=5000 rising=2500 falling=2500 spanS=2.999000 freqHz=%s dropped=0 highMeanUs=250.000 highMinUs=200.000 highMaxUs=300.000 lowMeanUs=750.000 lowMinUs=700.000 lowMaxUs=800.000 dutyMeanPct=%s dutyMinPct=20.000 dutyMaxPct=30.000\n' "$1" "$2"
+	else
+		printf 'gpiocount pin=17 edge=rising status=ok events=15000 rising=15000 falling=0 spanS=2.999800 freqHz=%s dropped=0\n' "$1"
+	fi
+}
 dropOid() { rm -f "$STUB_STATE/val/$1"; }
 
 # ---- run and assert ---------------------------------------------------------
@@ -304,7 +346,7 @@ rc=0
 runTool() {
 	script=$1
 	shift
-	PATH="$work/bin:$PATH" sh "$tools/$script" "$@" >"$work/out" 2>&1 </dev/null
+	PATH="$work/bin:$PATH" RPISOC_GPIOCOUNT="${RPISOC_GPIOCOUNT:-$work/bin/gpiocount}" sh "$tools/$script" "$@" >"$work/out" 2>&1 </dev/null
 	rc=$?
 }
 

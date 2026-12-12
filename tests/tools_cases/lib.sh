@@ -7,7 +7,7 @@
 runAdhoc() {
 	fake=$work/fake
 	mkdir -p "$fake/tools" "$fake/driver/rpitemp"
-	cp "$tools/lib.sh" "$tools/lib-stats.sh" "$tools/lib-operator.sh" "$fake/tools/"
+	cp "$tools/lib.sh" "$tools/lib-stats.sh" "$tools/lib-operator.sh" "$tools/lib-jumper.sh" "$fake/tools/"
 	: >"$fake/driver/rpitemp/rpitemp.ko"
 	{ printf '. "$(dirname "$0")/lib.sh"\ntoolInit adhoc\n'; cat; } >"$fake/tools/adhoc.sh"
 	PATH="$work/bin:$PATH" sh "$fake/tools/adhoc.sh" >"$work/out" 2>&1

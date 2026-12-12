@@ -17,6 +17,7 @@ opt_*.h
 # Userland tool binary
 /tools/vcprop
 /tools/wdograte
+/tools/gpiocount
 
 # Host test output
 *.gcda

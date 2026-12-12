@@ -1,34 +1,9 @@
 #!/bin/sh
-# Operator readings, step lines and dry-run output for the bench scripts in
-# tools/ (clk-pin.sh, auxspi-loop.sh, pwm-check.sh).  Sourced by lib.sh, never
-# run.  POSIX sh and POSIX awk only.
+# Step lines, error maths and dry-run output for the bench scripts in
+# tools/ (clk-pin.sh, auxspi-loop.sh, pwm-check.sh, rtc-check.sh).  Sourced
+# by lib.sh, never run.  POSIX sh and POSIX awk only.
 #
 # Needs from lib.sh: isNumber, logFail, numLe, rpisocPass, rpisocTotal.
-#
-# Readings come from RPISOC_READINGS (space-separated, used in order; for
-# a run without a terminal) and then from standard input, one line each.
-
-rpisocReadings=${RPISOC_READINGS:-}
-rpisocAnswer=""
-
-# askReading PROMPT: sets rpisocAnswer to the number the operator gave (no
-# command substitution: the list of readings is consumed here); fails at end
-# of input or when the answer is not a plain decimal.
-askReading() {
-	arPrompt=$1
-	if [ -n "$rpisocReadings" ]; then
-		# shellcheck disable=SC2086 # word splitting is intended: the list
-		set -- $rpisocReadings
-		arValue=$1
-		shift
-		rpisocReadings="$*"
-	else
-		printf '%s ' "$arPrompt" >&2
-		read -r arValue || return 1
-	fi
-	rpisocAnswer=$arValue
-	isNumber "$arValue"
-}
 
 # relErrPct MEASURED EXPECTED: |measured - expected| / expected in percent,
 # four decimals; fails when EXPECTED is not positive.
@@ -79,22 +54,4 @@ planLine() { printf 'DRY %s\n' "$*"; }
 planEnd() {
 	printf 'RESULT %s pass=0 total=0 dryRun=1\n' "$1"
 	exit 0
-}
-
-# readingStep NAME PROMPT EXPECTED TOL: asks the operator, compares the
-# reading with EXPECTED within TOL percent, prints the step line.
-readingStep() {
-	rsName=$1
-	if ! askReading "$2"; then
-		stepDone "$rsName" 1 "no usable reading (expected=$3)"
-		return 1
-	fi
-	rsValue=$rpisocAnswer
-	rsErr=$(relErrPct "$rsValue" "$3") || rsErr=na
-	if numLe "$rsErr" "$4"; then
-		stepDone "$rsName" 0 "expected=$3 measured=$rsValue errPct=$rsErr tolPct=$4"
-	else
-		stepDone "$rsName" 1 "expected=$3 measured=$rsValue errPct=$rsErr tolPct=$4"
-		return 1
-	fi
 }

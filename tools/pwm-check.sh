@@ -1,13 +1,19 @@
 #!/bin/sh
-# Pi 4, Zero 2 W and Pi 3 B: the stock bcm283x_pwm on the header, issue #11.
+# Pi 4, Zero 2 W and Pi 3 B: the stock bcm283x_pwm on the header, issue #11,
+# measured by the board itself over a jumper wire.  No counter or scope.
 #
-#   pwm-check.sh [-n]
+#   pwm-check.sh [-n] -j PIN
+#
+# Wire the PWM output pin (channel 1: GPIO12 or GPIO18, set to its PWM
+# function by the overlay or pinctrl; this script does not set pins) to a free
+# GPIO input PIN of the same board.  tools/gpiocount (make gpiocount) counts
+# both edges through gpioc(4): frequency from the first and last rising edge
+# and their count, duty from the per-edge timestamps.  Which PIN is free
+# depends on the board and its overlays: check `gpioctl -l` first [U].
 #
 # The caller takes the board lock first (board-lock acquire <board> ...);
-# this script does not.  The operator is at the board with a counter or scope
-# on the channel 1 pin (GPIO12 or GPIO18, set to its PWM function by the
-# overlay or pinctrl; this script does not set pins) and RPISOC_OWNER_PRESENT=1
-# is set.  Needs root.
+# this script does not.  The operator is at the board with the wire fitted
+# and RPISOC_OWNER_PRESENT=1 is set.  Needs root.
 #
 # -n prints the commands and changes nothing (no root, no board needed).
 #
@@ -20,22 +26,32 @@
 #   1 node    the pwm node's status through ofwdump (RPISOC_PWM_NODE, default
 #             /soc/pwm@7e20c000 [U]); "disabled" stops the run with exit 3
 #             and the message to enable the node in the device tree overlay
-#   2 load    bcm283x_clkman, then bcm283x_pwm (RPISOC_PWM_MODULES)
-#   3 attach  dev.pwm.0.freq exists (a disabled node attaches nothing: exit 3)
+#   2 jumper  PIN reads function 'input' and gpiocount -c accepts it (an
+#             input, edge capable, no interrupt); read only, refused
+#             otherwise (exit 3, nothing changed)
+#   3 load    bcm283x_clkman, then bcm283x_pwm (RPISOC_PWM_MODULES)
+#   4 attach  dev.pwm.0.freq exists (a disabled node attaches nothing: exit 3)
 #             and mode reads 0
-#   4 set A, B, C   mode=0, freq, period, ratio, then mode=1, and the
-#             operator types frequency (Hz) and duty (percent) from the
-#             counter; checked against dev.pwm.0.pwm_freq and ratio/period
-#   5 restore dev.pwm.0.mode=0, read back as 0
-#   6 unload  both modules, newest first
+#   5 set A, B, C   mode=0, freq, period, ratio, then mode=1, then gpiocount
+#             -e both; the frequency is checked against dev.pwm.0.pwm_freq
+#             and the mean duty against ratio/period
+#   6 restore dev.pwm.0.mode=0, read back as 0
+#   7 unload  both modules, newest first
 # Settings (PWM clock Hz, period, ratio): A 1000000 1000 250 (1 kHz, 25 %),
-# B 1000000 1000 500 (1 kHz, 50 %), C 10000000 1000 750 (10 kHz, 75 %).
+# B 1000000 1000 500 (1 kHz, 50 %), C 1000000 800 600 (1.25 kHz, 75 %).
+#
+# Limit [U]: every edge is an interrupt and a read(2) record, so the test
+# frequencies stay near 1 kHz.  Interrupt latency moves single edges by
+# tens of microseconds; the mean duty is checked, the smallest and largest
+# are only reported.
 #
 # Environment: RPISOC_PWM_TOL percent for the frequency (default 1.0 [U]),
-# RPISOC_PWM_DUTY_TOL percentage points (default 2.0 [U]), RPISOC_READINGS
-# (counter values, frequency then duty per setting, without a terminal).
+# RPISOC_PWM_DUTY_TOL percentage points (default 2.0 [U]),
+# RPISOC_JUMPER_SECONDS (default 3), RPISOC_GPIOC (default /dev/gpioc0),
+# RPISOC_GPIOCOUNT.
 # Exit: 0 all passed; 1 a step failed; 2 usage or not allowed; 3 the node is
-# disabled or did not attach (nothing was changed).
+# disabled or did not attach, or the jumper pin is unusable (nothing was
+# changed).
 
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -44,29 +60,38 @@ node=${RPISOC_PWM_NODE:-/soc/pwm@7e20c000}
 modules=${RPISOC_PWM_MODULES:-bcm283x_clkman bcm283x_pwm}
 tol=${RPISOC_PWM_TOL:-1.0}
 dutyTol=${RPISOC_PWM_DUTY_TOL:-2.0}
-settings="A:1000000:1000:250 B:1000000:1000:500 C:10000000:1000:750"
+settings="A:1000000:1000:250 B:1000000:1000:500 C:1000000:800:600"
 oid=dev.pwm.0
 dry=0
+jumper=""
 modeOn=0
 
-case "${1:-}" in
-'') ;;
--n) dry=1 ;;
-*)
-	printf '%s\n' "usage: pwm-check.sh [-n]" >&2
+usage() {
+	printf '%s\n' "usage: pwm-check.sh [-n] -j PIN   (PIN: a free GPIO input wired to the PWM pin)" >&2
 	exit 2
-	;;
-esac
+}
+
+while getopts nj: opt; do
+	case "$opt" in
+	n) dry=1 ;;
+	j) jumper=$OPTARG ;;
+	*) usage ;;
+	esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 0 ] || usage
+[ "$dry" -eq 1 ] || [ -n "$jumper" ] || usage
 
 plan() {
 	planLine "ofwdump -P status $node   (disabled stops the run)"
+	planLine "sysctl -n dev.gpio.0.pin.${jumper:-PIN}.function; gpiocount -c ${jumper:-PIN}   (jumper input, read only)"
 	for mod in $modules; do planLine "kldload $mod"; done
 	planLine "sysctl -n $oid.freq $oid.mode   (mode must read 0)"
 	for s in $settings; do
 		IFS=: read -r name freq period ratio <<EOF
 $s
 EOF
-		planLine "sysctl $oid.mode=0 $oid.freq=$freq $oid.period=$period $oid.ratio=$ratio $oid.mode=1; sysctl -n $oid.pwm_freq; read counter ($name)"
+		planLine "sysctl $oid.mode=0 $oid.freq=$freq $oid.period=$period $oid.ratio=$ratio $oid.mode=1; sysctl -n $oid.pwm_freq; gpiocount -e both -t ${RPISOC_JUMPER_SECONDS:-3} ${jumper:-PIN} ($name)"
 	done
 	planLine "sysctl $oid.mode=0"
 	planLine "kldunload (newest first)   WARNING: writes CTL=0, may stop jack audio"
@@ -76,8 +101,10 @@ EOF
 needNumber RPISOC_PWM_TOL "$tol"
 needNumber RPISOC_PWM_DUTY_TOL "$dutyTol"
 [ "$dry" -eq 0 ] || plan
+jumperNeedPin "$jumper"
 toolInit pwm-check
 requireRoot
+jumperFindTool
 logWarn "kldunload of the PWM module writes CTL=0 and may stop jack audio"
 
 # pwmOff: mode 0 again, once.
@@ -114,22 +141,6 @@ applySetting() {
 # duty PERIOD RATIO: ratio / period in percent.
 duty() { awk -v p="$1" -v r="$2" 'BEGIN { printf "%.4f\n", r / p * 100 }'; }
 
-# dutyStep NAME EXPECTED: the operator's duty reading against EXPECTED.
-dutyStep() {
-	if ! askReading "$1 duty in percent (expected $2):"; then
-		stepDone "$1-duty" 1 "no usable reading (expected=$2)"
-		return 1
-	fi
-	dv=$rpisocAnswer
-	dutyDiff=$(absDiff "$dv" "$2")
-	if numLe "$dutyDiff" "$dutyTol"; then
-		stepDone "$1-duty" 0 "expected=$2 measured=$dv diffPoints=$dutyDiff tolPoints=$dutyTol"
-	else
-		stepDone "$1-duty" 1 "expected=$2 measured=$dv diffPoints=$dutyDiff tolPoints=$dutyTol"
-		return 1
-	fi
-}
-
 status=""
 if ! status=$(ofwdump -P status "$node" 2>/dev/null); then
 	stepMust node 1 "no node at $node (set RPISOC_PWM_NODE)"
@@ -141,7 +152,10 @@ stepDone node 0 "node $node status '${status:-none}'"
 
 # The node check above only reads; everything below needs the operator.
 [ "${RPISOC_OWNER_PRESENT:-0}" = 1 ] ||
-	toolDie 2 "a counter is read and sound may stop: set RPISOC_OWNER_PRESENT=1"
+	toolDie 2 "the pin is driven from a wire the owner fitted and sound may stop: set RPISOC_OWNER_PRESENT=1"
+
+jumperPreflight || stopDisabled "$jumperReason" jumper
+stepMust jumper 0 "$jumperReason"
 
 for mod in $modules; do
 	loadModule "$mod"
@@ -162,9 +176,9 @@ EOF
 	stepDone "set$name" $? "freq=$freq period=$period ratio=$ratio mode=1"
 	expectHz=$(readNumber "$oid.pwm_freq")
 	logInfo "set $name: driver pwm_freq ${expectHz:-na} Hz"
-	readingStep "freq$name" "$name frequency in Hz (expected $expectHz):" \
-	    "${expectHz:-0}" "$tol"
-	dutyStep "$name" "$(duty "$period" "$ratio")"
+	jumperMeasure both
+	jumperFreqStep "freq$name" "${expectHz:-0}" "$tol"
+	jumperDutyStep "$name-duty" "$(duty "$period" "$ratio")" "$dutyTol"
 done
 
 sysctl "$oid.mode=0" >/dev/null
@@ -179,5 +193,5 @@ for mod in $rev; do
 	unloadModule "$mod"
 	stepDone "unload-$mod" $? "$mod unloaded"
 done
-addExtra "tolPct=$tol dutyTolPoints=$dutyTol"
+addExtra "tolPct=$tol dutyTolPoints=$dutyTol jumper=$jumper"
 toolFinish
