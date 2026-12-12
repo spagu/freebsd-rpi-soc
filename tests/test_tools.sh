@@ -162,6 +162,8 @@
 #     unreadable, gpiocount -c refuses         ck_jumper_refused,
 #                                              pw_jumper_refused
 #   jumperMeasure / jumperField                ck_pass, pw_pass
+#   jumperUseSample, jumperMeasure -s -x,
+#     jumperQuality (no wire)                  ck_sample_pass, pw_sample_pass
 #   jumperFreqStep: in tolerance, boundary,
 #     outside, measurement failed (status,
 #     no output)                               ck_pass, ck_tolerance_boundary,
@@ -177,6 +179,11 @@
 #   usage, dry run, owner, root                ck_usage, ck_dry_run,
 #                                              ck_needs_owner_and_root
 #   jumper pin refused (exit 3)                ck_jumper_refused
+#   no wire (sampling): pass, owner,
+#     tolerance 0.5 %, slow sampler            ck_sample_pass,
+#                                              ck_sample_needs_owner,
+#                                              ck_sample_tolerance,
+#                                              ck_sample_too_slow
 #   low rate refused, next one tried;
 #     rate overrides                           ck_low_rate_retried_for_a_slow_divider,
 #                                              ck_rate_overrides
@@ -219,6 +226,11 @@
 #                                              ax_cycle_unload_fails
 #
 # tools/pwm-check.sh
+#   no wire (sampling): pass, pin not on an
+#     alternate function, owner, failed run    pw_sample_pass,
+#                                              pw_sample_pin_not_alternate,
+#                                              pw_sample_needs_owner,
+#                                              pw_sample_measurement_fails
 #   usage, owner, root, dry run                pw_usage_owner_root, pw_dry_run
 #   node missing / disabled (exit 3) / no
 #     status property / overridden             pw_node_missing,

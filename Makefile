@@ -27,7 +27,7 @@ VCPROP_HDRS =	tools/vcprop_msg.h tools/vcprop_gencmd.h \
 # Userland countdown-rate fit (tools/wdograte.c); reads a "ticks ns" sysctl.
 WDOGRATE_SRCS =	tools/wdograte.c tools/wdograte_fit.c
 
-# Userland edge counter (tools/gpiocount.c): frequency and duty of a jumper-wired
+# Userland edge counter (tools/gpiocount.c): frequency and duty of a jumper-wired (or, with -s, sampled output)
 # pin through gpioc(4); needs FreeBSD's <sys/gpio.h>.
 GPIOCOUNT_SRCS =	tools/gpiocount.c tools/gpiocount_calc.c
 
@@ -44,7 +44,7 @@ help:
 	@echo "make shellcheck     shellcheck -x -s sh on tools/*.sh; fails on findings"
 	@echo "make vcprop         build tools/vcprop, a read-only firmware property probe through /dev/vcio, also gencmd"
 	@echo "make wdograte       build tools/wdograte, the WDOG countdown rate from a \"ticks ns\" sysctl"
-	@echo "make gpiocount     build tools/gpiocount: edge frequency and duty on a jumper-wired input pin through gpioc(4) (FreeBSD)"
+	@echo "make gpiocount     build tools/gpiocount: edge frequency and duty on a jumper-wired input pin, or -s: the output pin itself sampled, through gpioc(4) (FreeBSD)"
 	@echo "make wdogpeek       build the test-only tools/wdogpeek.ko (FreeBSD; not installed): read-only WDOG sample where bcmwd holds the block"
 	@echo "make man-lint      mandoc -T lint -W warning on man/*.4"
 	@echo "make clean          remove build and test output"

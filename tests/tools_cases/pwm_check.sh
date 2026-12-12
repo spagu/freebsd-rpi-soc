@@ -70,16 +70,88 @@ case_pw_dry_run() {
 	expect "no stub called" sh -c "[ ! -s '$STUB_STATE/calls' ]"
 	runTool pwm-check.sh -n
 	expectRc 0
-	expectOut 'gpiocount -c PIN'
+	expectOut '^DRY sysctl -n dev.gpio.0.pin.18.function   (must read alt\*, read only)'
+	expectOut 'gpiocount -s -x <pwm_freq> -e both -t 3 18 (C)'
+	expectOut 'dev.pwm.0.period=10000 dev.pwm.0.ratio=2500'
+	expectNoOut 'gpiocount -c'
+	RPISOC_PWM_PIN=12 runTool pwm-check.sh -n
+	expectOut 'pin.12.function'
+	RPISOC_PWM_PIN=x runTool pwm-check.sh -n
+	expectRc 2
+}
+
+# --- no wire: the PWM pin sampled in place ---------------------------------
+
+pwSamplePin=dev.gpio.0.pin.18.function
+
+# pwSampleBase: as pwBase, the pwm pin on alt5, the settings of sampling.
+pwSampleBase() {
+	pwBase
+	setOid $pwSamplePin alt5
+	setSeq $pwOid.pwm_freq 100 400 1000
+	setCounts "$(sampleLine 100 25)" "$(sampleLine 400 50)" "$(sampleLine 1000 75)"
+}
+
+# pwSampleRun [ARG...]: pwm-check.sh without -j.
+pwSampleRun() { runTool pwm-check.sh "$@"; }
+
+case_pw_sample_pass() {
+	pwSampleBase
+	pwSampleRun
+	expectRc 0
+	expectResult $pwName "pass=18 total=18"
+	expectOut "STEP jumper PASS GPIO18 reads 'alt5'; sampled in place"
+	expectOut 'STEP freqA PASS expected=100 measured=100 errPct=0.0000 tolPct=1.0 events=5000 usablePct=97.5 perHalf=42.0 boundPct=0.0123'
+	expectOut 'STEP C-duty PASS expected=75.0000 measured=75 diffPoints=0.0000 tolPoints=2.0 min=20.000 max=30.000 usablePct=97.5'
+	expectOut 'jumper=none samplePin=18'
+	expectCall "sysctl $pwOid.period=10000"
+	expectCall "sysctl $pwOid.ratio=2500"
+	expectCall "sysctl $pwOid.period=1000"
+	expectCall 'gpiocount -s -x 100 -f /dev/gpioc0 -t 3 -e both 18'
+	expectCall 'gpiocount -s -x 400 -f /dev/gpioc0 -t 3 -e both 18'
+	expectCall 'gpiocount -s -x 1000 -f /dev/gpioc0 -t 3 -e both 18'
+	expect "no wire pin check" sh -c "! grep -q 'gpiocount -c' '$STUB_STATE/calls'"
+	expectClean
+}
+
+case_pw_sample_pin_not_alternate() {
+	pwSampleBase
+	setOid $pwSamplePin input
+	pwSampleRun
+	expectRc 3
+	expectOut "STEP jumper PASS stopped: GPIO18 function is 'input', not an alternate (PWM) function"
+	expect "nothing loaded" sh -c "! grep -q '^kld' '$STUB_STATE/calls'"
+	dropOid $pwSamplePin
+	pwSampleRun
+	expectRc 3
+	expectOut "function is 'unreadable'"
+	setOid dev.gpio.0.pin.12.function alt0
+	RPISOC_PWM_PIN=12 pwSampleRun
+	expectRc 0
+	expectCall 'gpiocount -s -x 100 -f /dev/gpioc0 -t 3 -e both 12'
+}
+
+case_pw_sample_needs_owner() {
+	pwSampleBase
+	RPISOC_OWNER_PRESENT=0 pwSampleRun
+	expectRc 2
+	expectOut 'RPISOC_OWNER_PRESENT=1'
+}
+
+case_pw_sample_measurement_fails() {
+	pwSampleBase
+	setCounts 'gpiocount pin=18 mode=sample edge=both status=gaps samples=900 events=40 rising=20 falling=20 spanS=0.100000 freqHz=100.000 dropped=0' "$(sampleLine 400 50)" "$(sampleLine 1000 75)"
+	pwSampleRun
+	expectRc 1
+	expectOut 'STEP freqA FAIL no valid measurement: gpiocount rc=1 status=gaps'
+	expectOut 'STEP B-duty PASS'
+	expectClean
 }
 
 case_pw_usage_owner_root() {
 	runTool pwm-check.sh --bogus
 	expectRc 2
-	expectOut 'usage: pwm-check.sh \[-n\] -j PIN'
-	runTool pwm-check.sh
-	expectRc 2
-	expectOut 'usage: pwm-check.sh'
+	expectOut 'usage: pwm-check.sh \[-n\] \[-j PIN\]'
 	runTool pwm-check.sh -j 17 extra
 	expectRc 2
 	runTool pwm-check.sh -j x

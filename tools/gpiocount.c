@@ -6,6 +6,7 @@
 
 /*
  * gpiocount [-cF] [-f /dev/gpioc0] [-t seconds] [-e rising|both] pin
+ * gpiocount -s [-c] [-x hz] [-f /dev/gpioc0] [-t seconds] [-e rising|both] pin
  *
  * Counts the edges on one input pin through the stock gpioc(4) event
  * interface and prints the frequency (and with `-e both` the high time,
@@ -37,6 +38,18 @@
  * attached are refused always.  -c only checks the pin and changes
  * nothing.  The maths is in gpiocount_calc.c.
  *
+ * -s (sample mode) needs no wire: GPIOGET reads the level of the pin
+ * itself, and bcm_gpio_pin_get returns the GPLEV bit whatever the pin's
+ * function is [R: sys/arm/broadcom/bcm2835/bcm2835_gpio.c], so a GPCLK or
+ * PWM output on its alternate function can be measured as it is.  The
+ * loop reads the level and CLOCK_MONOTONIC after each call and keeps
+ * 4 bytes per sample; the pin is never configured (no GPIOSETCONFIG, no
+ * GPIOCONFIGEVENTS), so there is nothing to restore.  -x HZ is the
+ * expected frequency: it sets the sampling rate the run must have (see
+ * gpiocount_calc.h) and is the only protection against aliasing.  The
+ * run ends after -t seconds or at 2^24 samples.  With -c nothing is
+ * sampled except one read that proves the pin is readable.
+ *
  * Exit: 0 a valid measurement (or -c: the pin is usable); 1 error or a
  * failed measurement (no edges, overrun, ...); 2 usage; 3 the pin was
  * refused and nothing was changed.
@@ -63,6 +76,10 @@
 #define	FIFO_EVENTS	16384
 /* Events kept for the maths; more than this ends the run as an overrun. */
 #define	KEEP_EVENTS	(1u << 22)
+/* Samples of one sample-mode run (4 bytes each). */
+#define	KEEP_SAMPLES	(1u << 24)
+#define	NS_PER_SEC	1000000000LL
+#define	HZ_MAX		100000000
 #define	SECONDS_MAX	3600
 
 static volatile sig_atomic_t stopRequested;
@@ -81,8 +98,12 @@ usage(void)
 
 	fprintf(stderr, "usage: gpiocount [-cF] [-f device] [-t seconds] "
 	    "[-e rising|both] pin\n"
+	    "       gpiocount -s [-c] [-x hz] [-f device] [-t seconds] "
+	    "[-e rising|both] pin\n"
 	    "  e.g. gpiocount -t 3 -e rising 17   (default device "
-	    "/dev/gpioc0, 2 s)\n");
+	    "/dev/gpioc0, 2 s)\n"
+	    "       gpiocount -s -x 5000 -t 3 -e both 4   (sample the pin "
+	    "itself, no wire)\n");
 	return (2);
 }
 
@@ -313,6 +334,125 @@ measure(int fd, unsigned pin, unsigned long seconds, enum gpioCountEdge edge,
 	return (rc);
 }
 
+/* CLOCK_MONOTONIC in nanoseconds; int64_t arithmetic, 32-bit time_t safe. */
+static int64_t
+nowNs(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ((int64_t)ts.tv_sec * NS_PER_SEC + (int64_t)ts.tv_nsec);
+}
+
+/* One GPIOGET of `pin`: 0 or 1, -1 on error (errno set). */
+static int
+readLevel(int fd, unsigned pin)
+{
+	struct gpio_req req;
+
+	memset(&req, 0, sizeof(req));
+	req.gp_pin = pin;
+	if (ioctl(fd, GPIOGET, &req) != 0)
+		return (-1);
+	return (req.gp_value != 0);
+}
+
+/* Read the level in a tight loop for `seconds`; the count of samples, or -1 on error. */
+static long
+sampleLoop(int fd, unsigned pin, unsigned long seconds, uint32_t *buf)
+{
+	int64_t prev, now, end;
+	long n = 0;
+	int level;
+
+	prev = nowNs();
+	end = prev + (int64_t)seconds * NS_PER_SEC;
+	while (!stopRequested && n < (long)KEEP_SAMPLES) {
+		level = readLevel(fd, pin);
+		if (level < 0) {
+			fprintf(stderr, "gpiocount: GPIOGET pin %u: %s\n", pin,
+			    strerror(errno));
+			return (-1);
+		}
+		now = nowNs();
+		buf[n] = gpioCountSamplePack(n == 0 ? 0 : now - prev,
+		    level == 1);
+		n++;
+		prev = now;
+		if (now >= end)
+			break;
+	}
+	return (n);
+}
+
+/* Sample mode: collect, compute, print; exit status like measure(). */
+static int
+sampleMeasure(int fd, unsigned pin, unsigned long seconds,
+    enum gpioCountEdge edge, unsigned long expectHz)
+{
+	struct gpioCountSampleResult res;
+	struct gpioCountEvent *ev;
+	int64_t *work;
+	uint32_t *buf;
+	char line[640];
+	long n;
+	int rc = 1;
+
+	buf = calloc(KEEP_SAMPLES, sizeof(*buf));
+	ev = calloc(KEEP_EVENTS, sizeof(*ev));
+	work = calloc(KEEP_EVENTS, sizeof(*work));
+	if (buf != NULL && ev != NULL && work != NULL) {
+		installSignals();
+		n = sampleLoop(fd, pin, seconds, buf);
+		if (n >= 0) {
+			gpioCountSampleCompute(buf, (size_t)n,
+			    (double)expectHz, edge == GPIOCOUNT_BOTH, ev, work,
+			    KEEP_EVENTS, &res);
+			gpioCountFormatSample(line, sizeof(line), pin, edge,
+			    &res);
+			puts(line);
+			rc = res.base.status == GPIOCOUNT_OK ? 0 : 1;
+			if (rc != 0)
+				fprintf(stderr, "gpiocount: failed "
+				    "measurement: %s\n",
+				    gpioCountStatusName(res.base.status));
+		}
+	}
+	free(buf);
+	free(ev);
+	free(work);
+	if (stopRequested) {
+		fprintf(stderr, "gpiocount: interrupted\n");
+		rc = 1;
+	}
+	return (rc);
+}
+
+/* -s: open nothing else, change nothing; -c only proves the pin reads. */
+static int
+sampleMain(const char *device, unsigned pin, unsigned long seconds,
+    enum gpioCountEdge edge, unsigned long expectHz, bool checkOnly)
+{
+	int fd, level, rc;
+
+	fd = open(device, O_RDWR);
+	level = fd < 0 ? -1 : readLevel(fd, pin);
+	if (level < 0) {
+		fprintf(stderr, "gpiocount: %s pin %u: %s\n", device, pin,
+		    strerror(errno));
+		return (1);
+	}
+	if (checkOnly) {
+		printf("gpiocount: pin %u reads %d; sample mode takes any "
+		    "pin function and changes nothing\n", pin, level);
+		rc = 0;
+	} else {
+		rc = sampleMeasure(fd, pin, seconds, edge, expectHz);
+	}
+	close(fd);
+	return (rc);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -321,15 +461,20 @@ main(int argc, char **argv)
 	enum gpioCountVerdict verdict;
 	enum gpioCountEdge edge = GPIOCOUNT_RISING;
 	const char *device = "/dev/gpioc0";
-	unsigned long seconds = 2, pin;
-	bool force = false, checkOnly = false;
+	unsigned long seconds = 2, pin, expectHz = 0;
+	bool force = false, checkOnly = false, sample = false;
 	int ch, fd, rc;
 
-	while ((ch = getopt(argc, argv, "cFf:t:e:")) != -1) {
+	while ((ch = getopt(argc, argv, "cFf:t:e:sx:")) != -1) {
 		if (ch == 'c')
 			checkOnly = true;
 		else if (ch == 'F')
 			force = true;
+		else if (ch == 's')
+			sample = true;
+		else if (ch == 'x' && !gpioCountParseUint(optarg, 1, HZ_MAX,
+		    &expectHz))
+			continue;
 		else if (ch == 'f')
 			device = optarg;
 		else if (ch == 't' && !gpioCountParseUint(optarg, 1,
@@ -341,8 +486,11 @@ main(int argc, char **argv)
 			return (usage());
 	}
 	if (argc - optind != 1 || gpioCountParseUint(argv[optind], 0, 1000,
-	    &pin) != 0)
+	    &pin) != 0 || (!sample && expectHz != 0) || (sample && force))
 		return (usage());
+	if (sample)
+		return (sampleMain(device, (unsigned)pin, seconds, edge,
+		    expectHz, checkOnly));
 	fd = open(device, O_RDWR);
 	if (fd < 0 || getConfig(fd, (unsigned)pin, &cfg) != 0) {
 		fprintf(stderr, "gpiocount: %s pin %lu: %s\n", device, pin,

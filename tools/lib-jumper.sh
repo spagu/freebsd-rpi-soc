@@ -8,6 +8,12 @@
 # helpers here find that tool, check the input pin before anything drives
 # the output, run it, and turn its line into step lines.
 #
+# Without a wire (jumperUseSample PIN) the output pin itself is measured:
+# gpiocount -s reads its level in a tight loop through gpioc(4), which
+# works whatever the pin's function is, and needs no change to the pin.
+# The expected frequency goes with it (-x): it sets the sampling rate the
+# run must reach and keeps a fast signal from aliasing to a slow one.
+#
 # Needs from lib.sh and lib-operator.sh: toolDie, stepDone, isNumber,
 # relErrPct, absDiff, numLe, rpisocLibDir, rpisocTmp.
 #
@@ -23,12 +29,19 @@ jumperBin=""
 jumperLine=""
 jumperRc=0
 jumperReason=""
+jumperSampling=0
 
 # jumperNeedPin VALUE: a usage error unless VALUE is a pin number.
 jumperNeedPin() {
 	case "$1" in
 	'' | *[!0-9]*) toolDie 2 "-j needs a pin number, got '$1'" ;;
 	esac
+	jumperPin=$1
+}
+
+# jumperUseSample PIN: no wire; PIN is the output itself, measured by sampling.
+jumperUseSample() {
+	jumperSampling=1
 	jumperPin=$1
 }
 
@@ -57,12 +70,19 @@ jumperPreflight() {
 	jumperReason="GPIO$jumperPin is an input and free"
 }
 
-# jumperMeasure EDGE: runs gpiocount for jumperSeconds; jumperLine is its
-# result line, jumperRc its exit status (0 only for a valid measurement),
-# jumperReason its message on failure.
+# jumperMeasure EDGE [HZ]: runs gpiocount for jumperSeconds; jumperLine is
+# its result line, jumperRc its exit status (0 only for a valid
+# measurement), jumperReason its message on failure.  In sampling mode HZ
+# (the expected frequency, rounded to a whole number) goes as -x.
 jumperMeasure() {
-	jumperLine=$("$jumperBin" -f "$jumperDev" -t "$jumperSeconds" -e "$1" \
-	    "$jumperPin" 2>"$rpisocTmp/gpiocount.err")
+	jmEdge=$1
+	jmHz=$(awk -v h="${2:-0}" 'BEGIN { printf "%d", h + 0.5 }')
+	set -- -f "$jumperDev" -t "$jumperSeconds" -e "$jmEdge"
+	if [ "$jumperSampling" -eq 1 ]; then
+		[ "$jmHz" -le 0 ] || set -- -x "$jmHz" "$@"
+		set -- -s "$@"
+	fi
+	jumperLine=$("$jumperBin" "$@" "$jumperPin" 2>"$rpisocTmp/gpiocount.err")
 	jumperRc=$?
 	jumperReason=$(tr '\n' ' ' <"$rpisocTmp/gpiocount.err")
 }
@@ -73,6 +93,13 @@ jumperField() {
 		for (i = 1; i <= NF; i++)
 			if (index($i, k "=") == 1) { print substr($i, length(k) + 2); exit }
 	}'
+}
+
+# jumperQuality: what a sampled run adds to a step line (nothing with a wire).
+jumperQuality() {
+	[ "$jumperSampling" -eq 1 ] || return 0
+	printf ' usablePct=%s perHalf=%s boundPct=%s' "$(jumperField usablePct)" \
+	    "$(jumperField perHalf)" "$(jumperField freqBoundPct)"
 }
 
 # jumperFail NAME: the step line of a failed measurement.
@@ -87,9 +114,9 @@ jumperFreqStep() {
 	jfValue=$(jumperField freqHz)
 	jfErr=$(relErrPct "$jfValue" "$2") || jfErr=na
 	if numLe "$jfErr" "$3"; then
-		stepDone "$1" 0 "expected=$2 measured=$jfValue errPct=$jfErr tolPct=$3 events=$(jumperField events)"
+		stepDone "$1" 0 "expected=$2 measured=$jfValue errPct=$jfErr tolPct=$3 events=$(jumperField events)$(jumperQuality)"
 	else
-		stepDone "$1" 1 "expected=$2 measured=$jfValue errPct=$jfErr tolPct=$3 events=$(jumperField events)"
+		stepDone "$1" 1 "expected=$2 measured=$jfValue errPct=$jfErr tolPct=$3 events=$(jumperField events)$(jumperQuality)"
 		return 1
 	fi
 }
@@ -101,7 +128,7 @@ jumperDutyStep() {
 	[ "$jumperRc" -eq 0 ] || { jumperFail "$1"; return 1; }
 	jdValue=$(jumperField dutyMeanPct)
 	jdDiff=$(absDiff "$jdValue" "$2")
-	jdInfo="expected=$2 measured=$jdValue diffPoints=$jdDiff tolPoints=$3 min=$(jumperField dutyMinPct) max=$(jumperField dutyMaxPct)"
+	jdInfo="expected=$2 measured=$jdValue diffPoints=$jdDiff tolPoints=$3 min=$(jumperField dutyMinPct) max=$(jumperField dutyMaxPct)$(jumperQuality)"
 	if isNumber "$jdValue" && numLe "$jdDiff" "$3"; then
 		stepDone "$1" 0 "$jdInfo"
 	else

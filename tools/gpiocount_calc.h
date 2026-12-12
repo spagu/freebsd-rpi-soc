@@ -46,6 +46,8 @@ enum gpioCountStatus {
 	GPIOCOUNT_NOTIME,	/* rising edges, but no time between them */
 	GPIOCOUNT_UNORDERED,	/* a timestamp earlier than the one before */
 	GPIOCOUNT_OVERRUN,	/* events were lost: the measurement is void */
+	GPIOCOUNT_LOWRATE,	/* sampling too slow for the signal (sample mode) */
+	GPIOCOUNT_GAPS,		/* too little gap-free time (sample mode) */
 };
 
 /* Mean, smallest and largest of a series; n == 0: nothing measured. */
@@ -123,5 +125,79 @@ enum gpioCountVerdict gpioCountPinCheck(const struct gpioCountPinInfo *pin,
 
 /* The sentence for a verdict. */
 const char *gpioCountVerdictText(enum gpioCountVerdict verdict);
+
+/*
+ * Sample mode (gpiocount -s): the level of the pin is read in a tight
+ * loop with GPIOGET, which returns the GPLEV bit whatever the pin's
+ * function is [R: bcm2835_gpio.c, bcm_gpio_pin_get], so an output pin
+ * on an alternate function can be measured without a wire.  Every sample
+ * is one packed word: bit 31 the level, bits 0..30 the nanoseconds since
+ * the sample before (the first sample: 0).  A transition is known only
+ * to lie between two samples; its time is their midpoint.
+ *
+ * A scheduler pause or interrupt makes one interval between samples long,
+ * and an interval longer than the shortest pulse can hide edges.  The
+ * half-period h is taken from the data (median rising-to-rising interval
+ * over two) and, when the caller knows the signal, from `expectHz`; the
+ * smaller is used.  Then:
+ *  - an interval longer than h / GPIOCOUNT_GAP_DIV is a hole: nothing
+ *    across it is used, the samples between two holes are a window, and
+ *    frequency and duty are computed per window and merged (edges and
+ *    spans added), so a hole never joins two edges;
+ *  - the mean interval over the whole run must not exceed
+ *    h / GPIOCOUNT_PER_HALF, else the status is GPIOCOUNT_LOWRATE;
+ *  - more than GPIOCOUNT_SHORTRUN_PCT percent of the complete runs of one
+ *    level with fewer than GPIOCOUNT_RUN_MIN samples is GPIOCOUNT_LOWRATE
+ *    too (a signal near half the sampling rate shows runs of one);
+ *  - less than GPIOCOUNT_USABLE_MIN of the run inside windows is
+ *    GPIOCOUNT_GAPS.
+ * What this cannot see: without `expectHz`, a signal at or above half
+ * the sampling rate can alias to a slow, regular one (for example a
+ * signal a little above the sampling rate looks like a slow one with
+ * long runs).  The caller that knows the expected frequency passes it,
+ * and compares the result with it.
+ */
+#define	GPIOCOUNT_SAMPLE_HIGH	0x80000000u
+#define	GPIOCOUNT_DELTA_MAX	0x7fffffffu	/* about 2.1 s, saturates */
+#define	GPIOCOUNT_PER_HALF	8	/* mean samples per half-period, at least */
+#define	GPIOCOUNT_GAP_DIV	3	/* hole: longer than half-period / this */
+#define	GPIOCOUNT_RUN_MIN	2	/* samples in a complete run, at least */
+#define	GPIOCOUNT_SHORTRUN_PCT	2	/* percent of runs allowed below that */
+#define	GPIOCOUNT_USABLE_MIN	0.5	/* share of the run inside windows */
+
+/* The packed word of one sample; the interval saturates at DELTA_MAX. */
+uint32_t gpioCountSamplePack(int64_t deltaNs, bool state);
+
+/* Nanoseconds as the 32.32 seconds the event maths uses. */
+int64_t gpioCountNsToSbt(int64_t ns);
+
+struct gpioCountSampleResult {
+	struct gpioCountResult	base;	/* merged over the windows */
+	size_t		samples;
+	size_t		windows;	/* gap-free windows holding an edge */
+	size_t		runs;		/* complete runs of one level */
+	size_t		shortRuns;	/* of them, below GPIOCOUNT_RUN_MIN */
+	double		durationSec;	/* first to last sample */
+	double		usableSec;	/* inside windows */
+	double		sampleRateHz;	/* samples per second, whole run */
+	double		maxGapSec;	/* the longest interval, hole or not */
+	double		halfSec;	/* half-period used; 0 when unknown */
+	double		freqBoundPct;	/* worst-case frequency error */
+	bool		haveBound;
+};
+
+/*
+ * Measure `n` packed samples.  `expectHz` is the expected frequency or 0.
+ * `ev` and `work` hold `cap` entries each; more transitions than that is
+ * GPIOCOUNT_OVERRUN.  `work` is overwritten.  With `both` the duty keys
+ * are computed, as in gpioCountCompute.
+ */
+void gpioCountSampleCompute(const uint32_t *samples, size_t n,
+    double expectHz, bool both, struct gpioCountEvent *ev, int64_t *work,
+    size_t cap, struct gpioCountSampleResult *out);
+
+/* The one-line result of a sample run (key=value), as gpioCountFormat. */
+int gpioCountFormatSample(char *buf, size_t len, unsigned pin,
+    enum gpioCountEdge edge, const struct gpioCountSampleResult *r);
 
 #endif /* _GPIOCOUNT_CALC_H_ */

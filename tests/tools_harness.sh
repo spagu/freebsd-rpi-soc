@@ -335,6 +335,10 @@ countLine() {
 		printf 'gpiocount pin=17 edge=rising status=ok events=15000 rising=15000 falling=0 spanS=2.999800 freqHz=%s dropped=0\n' "$1"
 	fi
 }
+# sampleLine FREQ [DUTY]: the same for a gpiocount -s run, with the quality keys.
+sampleLine() {
+	countLine "$@" | sed 's/^gpiocount pin=17 /gpiocount pin=4 mode=sample /; s/$/ usablePct=97.5 perHalf=42.0 freqBoundPct=0.0123/'
+}
 dropOid() { rm -f "$STUB_STATE/val/$1"; }
 
 # ---- run and assert ---------------------------------------------------------

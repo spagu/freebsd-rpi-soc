@@ -57,16 +57,75 @@ case_ck_dry_run() {
 	expect "no stub called" sh -c "[ ! -s '$STUB_STATE/calls' ]"
 	runTool clk-pin.sh -n
 	expectRc 0
-	expectOut 'gpiocount -c PIN'
+	expectOut '^DRY sysctl dev.gpio.0.pin.4.function=alt0'
+	expectOut 'gpiocount -s -x <rate above> -e rising -t 3 4   (samples GPIO4 itself, no wire)'
+	expectNoOut 'gpiocount -c'
+	expectOut '^RESULT clk-pin pass=0 total=0 dryRun=1'
+}
+
+# --- no wire: GPIO4 sampled in place ---------------------------------------
+
+# ckSampleRun [ARG...]: clk-pin.sh without -j.
+ckSampleRun() { runTool clk-pin.sh "$@"; }
+
+ckSampleBase() {
+	ckBase
+	setCounts "$(sampleLine 5000)" "$(sampleLine 6172)"
+}
+
+case_ck_sample_pass() {
+	ckSampleBase
+	ckSampleRun
+	expectRc 0
+	expectResult $ckName "pass=17 total=17"
+	expectNoOut 'STEP jumper'
+	expectOut 'STEP counter1 PASS expected=5000 measured=5000 errPct=0.0000 tolPct=0.5 events=15000 usablePct=97.5 perHalf=42.0 boundPct=0.0123'
+	expectOut 'STEP counter2 PASS expected=6172 measured=6172'
+	expectOut 'lowRate=5000 fracRate=6172 jumper=none'
+	expectCall 'gpiocount -s -x 5000 -f /dev/gpioc0 -t 3 -e rising 4'
+	expectCall 'gpiocount -s -x 6172 -f /dev/gpioc0 -t 3 -e rising 4'
+	expect "no pin check, no wire" sh -c "! grep -q 'gpiocount -c' '$STUB_STATE/calls'"
+	expectCall "sysctl $ckPin=alt0"
+	expectCall "sysctl $ckPin=input"
+	expectClean
+}
+
+case_ck_sample_needs_owner() {
+	ckSampleBase
+	RPISOC_OWNER_PRESENT=0 ckSampleRun
+	expectRc 2
+	expectOut 'GPIO4 (header pin 7) is driven by the clock: set RPISOC_OWNER_PRESENT=1'
+	expect "nothing changed" sh -c "! grep -q '^kenv\|^kld' '$STUB_STATE/calls'"
+}
+
+case_ck_sample_tolerance() {
+	ckSampleBase
+	setCounts "$(sampleLine 5020)" "$(sampleLine 6172)"
+	ckSampleRun
+	expectRc 0
+	expectOut 'errPct=0.4000 tolPct=0.5'
+	setCounts "$(sampleLine 5030)" "$(sampleLine 6172)"
+	ckSampleRun
+	expectRc 1
+	expectOut 'STEP counter1 FAIL expected=5000 measured=5030 errPct=0.6000 tolPct=0.5'
+	RPISOC_CLK_TOL=1 ckSampleRun
+	expectRc 0
+}
+
+case_ck_sample_too_slow() {
+	ckSampleBase
+	setCounts 'gpiocount pin=4 mode=sample edge=rising status=lowRate samples=900 events=3 rising=2 falling=1 spanS=0.001 freqHz=na dropped=0' "$(sampleLine 6172)"
+	ckSampleRun
+	expectRc 1
+	expectOut 'STEP counter1 FAIL no valid measurement: gpiocount rc=1 status=lowRate'
+	expectOut 'STEP counter2 PASS'
+	expectClean
 }
 
 case_ck_usage() {
 	runTool clk-pin.sh --bogus
 	expectRc 2
-	expectOut 'usage: clk-pin.sh \[-n\] -j PIN'
-	runTool clk-pin.sh
-	expectRc 2
-	expectOut 'usage: clk-pin.sh'
+	expectOut 'usage: clk-pin.sh \[-n\] \[-j PIN\]'
 	runTool clk-pin.sh -j 17 extra
 	expectRc 2
 	runTool clk-pin.sh -j x

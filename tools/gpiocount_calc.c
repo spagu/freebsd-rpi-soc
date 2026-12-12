@@ -172,6 +172,10 @@ gpioCountStatusName(enum gpioCountStatus status)
 		return ("unordered");
 	case GPIOCOUNT_OVERRUN:
 		return ("overrun");
+	case GPIOCOUNT_LOWRATE:
+		return ("lowRate");
+	case GPIOCOUNT_GAPS:
+		return ("gaps");
 	}
 	return ("unknown");
 }
@@ -192,9 +196,13 @@ formatStat(char *buf, size_t len, const char *name, const char *unit,
 	    mean, name, unit, min, name, unit, max);
 }
 
-int
-gpioCountFormat(char *buf, size_t len, unsigned pin, enum gpioCountEdge edge,
-    const struct gpioCountResult *r)
+/*
+ * "events=.. rising=.. falling=.. spanS=.. freqHz=..<bound> dropped=.." and
+ * the timing keys with `both`; `bound` is text put after the frequency.
+ */
+static int
+formatBody(char *buf, size_t len, enum gpioCountEdge edge,
+    const struct gpioCountResult *r, const char *bound)
 {
 	char freq[32] = "na", high[128] = "", low[128] = "", duty[128] = "";
 
@@ -205,12 +213,21 @@ gpioCountFormat(char *buf, size_t len, unsigned pin, enum gpioCountEdge edge,
 		formatStat(low, sizeof(low), "low", "Us", &r->low, 1e6);
 		formatStat(duty, sizeof(duty), "duty", "Pct", &r->duty, 1.0);
 	}
-	return (snprintf(buf, len, "gpiocount pin=%u edge=%s status=%s "
-	    "events=%zu rising=%zu falling=%zu spanS=%.6f freqHz=%s "
-	    "dropped=%zu%s%s%s", pin,
+	return (snprintf(buf, len, "events=%zu rising=%zu falling=%zu "
+	    "spanS=%.6f freqHz=%s%s dropped=%zu%s%s%s", r->events, r->rising,
+	    r->falling, r->spanSec, freq, bound, r->dropped, high, low, duty));
+}
+
+int
+gpioCountFormat(char *buf, size_t len, unsigned pin, enum gpioCountEdge edge,
+    const struct gpioCountResult *r)
+{
+	char body[448];
+
+	formatBody(body, sizeof(body), edge, r, "");
+	return (snprintf(buf, len, "gpiocount pin=%u edge=%s status=%s %s", pin,
 	    edge == GPIOCOUNT_BOTH ? "both" : "rising",
-	    gpioCountStatusName(r->status), r->events, r->rising, r->falling,
-	    r->spanSec, freq, r->dropped, high, low, duty));
+	    gpioCountStatusName(r->status), body));
 }
 
 int
@@ -278,4 +295,321 @@ gpioCountVerdictText(enum gpioCountVerdict verdict)
 		    "output; its flags are written back at exit)");
 	}
 	return ("unknown");
+}
+
+/* --- sample mode ----------------------------------------------------- */
+
+uint32_t
+gpioCountSamplePack(int64_t deltaNs, bool state)
+{
+
+	if (deltaNs < 0)
+		deltaNs = 0;
+	if (deltaNs > (int64_t)GPIOCOUNT_DELTA_MAX)
+		deltaNs = GPIOCOUNT_DELTA_MAX;
+	return ((state ? GPIOCOUNT_SAMPLE_HIGH : 0) | (uint32_t)deltaNs);
+}
+
+int64_t
+gpioCountNsToSbt(int64_t ns)
+{
+	uint64_t sec = (uint64_t)ns / 1000000000u;
+	uint64_t rem = (uint64_t)ns % 1000000000u;
+
+	return ((int64_t)((sec << 32) + (rem << 32) / 1000000000u));
+}
+
+static bool
+sampleState(uint32_t sample)
+{
+
+	return ((sample & GPIOCOUNT_SAMPLE_HIGH) != 0);
+}
+
+static int64_t
+sampleDelta(uint32_t sample)
+{
+
+	return ((int64_t)(sample & GPIOCOUNT_DELTA_MAX));
+}
+
+static int
+compareNs(const void *a, const void *b)
+{
+	int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
+
+	return ((x > y) - (x < y));
+}
+
+/* Duration, longest interval and rate of the whole run. */
+static void
+sampleTotals(const uint32_t *s, size_t n, struct gpioCountSampleResult *out)
+{
+	int64_t total = 0, longest = 0, d;
+	size_t i;
+
+	for (i = 1; i < n; i++) {
+		d = sampleDelta(s[i]);
+		total += d;
+		if (d > longest)
+			longest = d;
+	}
+	out->durationSec = (double)total / 1e9;
+	out->maxGapSec = (double)longest / 1e9;
+	if (total > 0)
+		out->sampleRateHz = (double)(n - 1) / out->durationSec;
+}
+
+/* Midpoint times (ns) of the level changes into work[]; false when `cap` is too small. */
+static bool
+sampleTransitions(const uint32_t *s, size_t n, int64_t *work, size_t cap,
+    size_t *count)
+{
+	int64_t t = 0, d;
+	size_t i, k = 0;
+
+	for (i = 1; i < n; i++) {
+		d = sampleDelta(s[i]);
+		if (sampleState(s[i]) != sampleState(s[i - 1])) {
+			if (k == cap)
+				return (false);
+			work[k++] = t + d / 2;
+		}
+		t += d;
+	}
+	*count = k;
+	return (true);
+}
+
+/*
+ * The half-period in seconds: the smaller of the one `expectHz` implies
+ * and the median of the transition-to-transition-plus-two intervals
+ * (a full period); 0 when neither exists.  Destroys work[].
+ */
+static double
+sampleHalfPeriod(int64_t *work, size_t transitions, double expectHz)
+{
+	double half = 0, measured;
+	size_t i, m;
+
+	if (expectHz > 0)
+		half = 0.5 / expectHz;
+	if (transitions < 3)
+		return (half);
+	m = transitions - 2;
+	for (i = 0; i < m; i++)
+		work[i] = work[i + 2] - work[i];
+	qsort(work, m, sizeof(work[0]), compareNs);
+	measured = (double)work[m / 2] / 2e9;
+	if (measured > 0 && (half == 0 || measured < half))
+		half = measured;
+	return (half);
+}
+
+static void
+statMerge(struct gpioCountStat *to, const struct gpioCountStat *from)
+{
+
+	if (from->n == 0)
+		return;
+	if (to->n == 0 || from->min < to->min)
+		to->min = from->min;
+	if (to->n == 0 || from->max > to->max)
+		to->max = from->max;
+	to->mean = (to->mean * (double)to->n + from->mean * (double)from->n) /
+	    (double)(to->n + from->n);
+	to->n += from->n;
+}
+
+/* What the windows add up to. */
+struct windowSum {
+	struct gpioCountResult	sum;
+	size_t			edges;	/* rising edges minus one, per window */
+	double			spanSec;
+	double			boundSec;
+};
+
+/* The finished window `ev[0..wn)`: compute it and add it to `acc`. */
+static void
+windowFlush(struct windowSum *acc, const struct gpioCountEvent *ev, size_t wn,
+    bool both, double maxDeltaSec, struct gpioCountSampleResult *out)
+{
+	struct gpioCountResult w;
+
+	if (wn == 0)
+		return;
+	gpioCountCompute(ev, wn, both, false, &w);
+	out->windows++;
+	acc->sum.events += w.events;
+	acc->sum.rising += w.rising;
+	acc->sum.falling += w.falling;
+	acc->sum.dropped += w.dropped;
+	if (w.haveFreq) {
+		acc->edges += w.rising - 1;
+		acc->spanSec += w.spanSec;
+		acc->boundSec += maxDeltaSec;
+	}
+	statMerge(&acc->sum.high, &w.high);
+	statMerge(&acc->sum.low, &w.low);
+	statMerge(&acc->sum.duty, &w.duty);
+}
+
+/* Per-window state of the walk over the samples. */
+struct windowWalk {
+	size_t		wn;		/* events in the window */
+	size_t		runLen;		/* samples in the current run */
+	bool		runComplete;	/* the run began with a transition */
+	int64_t		maxDelta;
+};
+
+static void
+walkReset(struct windowWalk *w)
+{
+
+	w->wn = 0;
+	w->runLen = 1;
+	w->runComplete = false;
+	w->maxDelta = 0;
+}
+
+/* A level change at `mid` ns: close the run, record the event. */
+static void
+walkTransition(struct windowWalk *w, struct gpioCountEvent *ev, int64_t mid,
+    bool state, struct gpioCountSampleResult *out)
+{
+
+	ev[w->wn].time = gpioCountNsToSbt(mid);
+	ev[w->wn].state = state;
+	w->wn++;
+	if (w->runComplete) {
+		out->runs++;
+		if (w->runLen < GPIOCOUNT_RUN_MIN)
+			out->shortRuns++;
+	}
+	w->runComplete = true;
+	w->runLen = 1;
+}
+
+/* Split the samples at the holes, compute every window, merge. */
+static void
+sampleWindows(const uint32_t *s, size_t n, double halfSec, bool both,
+    struct gpioCountEvent *ev, struct windowSum *acc,
+    struct gpioCountSampleResult *out)
+{
+	struct windowWalk w;
+	int64_t gapNs = (int64_t)(halfSec * 1e9 / GPIOCOUNT_GAP_DIV);
+	int64_t t = 0, d, usable = 0;
+	size_t i;
+
+	walkReset(&w);
+	for (i = 1; i < n; i++) {
+		d = sampleDelta(s[i]);
+		if (d > gapNs) {
+			windowFlush(acc, ev, w.wn, both,
+			    (double)w.maxDelta / 1e9, out);
+			walkReset(&w);
+			t += d;
+			continue;
+		}
+		if (d > w.maxDelta)
+			w.maxDelta = d;
+		usable += d;
+		if (sampleState(s[i]) != sampleState(s[i - 1]))
+			walkTransition(&w, ev, t + d / 2, sampleState(s[i]),
+			    out);
+		else
+			w.runLen++;
+		t += d;
+	}
+	windowFlush(acc, ev, w.wn, both, (double)w.maxDelta / 1e9, out);
+	out->usableSec = (double)usable / 1e9;
+}
+
+/* The merged windows as one result: frequency from the added edges and spans. */
+static void
+sampleMerge(const struct windowSum *acc, struct gpioCountSampleResult *out)
+{
+	struct gpioCountResult *b = &out->base;
+
+	*b = acc->sum;
+	b->spanSec = acc->spanSec;
+	if (acc->spanSec > 0) {
+		b->haveFreq = true;
+		b->freqHz = (double)acc->edges / acc->spanSec;
+		out->haveBound = true;
+		out->freqBoundPct = acc->boundSec / acc->spanSec * 100.0;
+	}
+}
+
+/* The status of a finished sample run, most serious reason first. */
+static enum gpioCountStatus
+samplePickStatus(const struct gpioCountSampleResult *r)
+{
+	double interval = r->durationSec / (double)(r->samples - 1);
+
+	if (interval * GPIOCOUNT_PER_HALF > r->halfSec ||
+	    (double)r->shortRuns * 100.0 >
+	    (double)r->runs * GPIOCOUNT_SHORTRUN_PCT)
+		return (GPIOCOUNT_LOWRATE);
+	if (r->usableSec < r->durationSec * GPIOCOUNT_USABLE_MIN)
+		return (GPIOCOUNT_GAPS);
+	return (pickStatus(&r->base));
+}
+
+void
+gpioCountSampleCompute(const uint32_t *s, size_t n, double expectHz,
+    bool both, struct gpioCountEvent *ev, int64_t *work, size_t cap,
+    struct gpioCountSampleResult *out)
+{
+	struct windowSum acc;
+	size_t transitions = 0;
+
+	memset(out, 0, sizeof(*out));
+	memset(&acc, 0, sizeof(acc));
+	out->samples = n;
+	if (n < 2) {
+		out->base.status = GPIOCOUNT_NOEDGES;
+		return;
+	}
+	sampleTotals(s, n, out);
+	if (!sampleTransitions(s, n, work, cap, &transitions)) {
+		out->base.overrun = true;
+		out->base.status = GPIOCOUNT_OVERRUN;
+		return;
+	}
+	out->base.events = transitions;
+	out->halfSec = sampleHalfPeriod(work, transitions, expectHz);
+	if (out->halfSec == 0) {
+		out->base.status = transitions == 0 ? GPIOCOUNT_NOEDGES :
+		    GPIOCOUNT_ONEEDGE;
+		return;
+	}
+	sampleWindows(s, n, out->halfSec, both, ev, &acc, out);
+	sampleMerge(&acc, out);
+	out->base.status = samplePickStatus(out);
+}
+
+int
+gpioCountFormatSample(char *buf, size_t len, unsigned pin,
+    enum gpioCountEdge edge, const struct gpioCountSampleResult *r)
+{
+	char body[448], perHalf[32] = "na", bound[48] = "";
+	double usable = r->durationSec > 0 ?
+	    r->usableSec / r->durationSec * 100.0 : 0.0;
+	double shortPct = r->runs > 0 ?
+	    (double)r->shortRuns / (double)r->runs * 100.0 : 0.0;
+
+	if (r->halfSec > 0)
+		snprintf(perHalf, sizeof(perHalf), "%.1f",
+		    r->halfSec * r->sampleRateHz);
+	if (r->haveBound)
+		snprintf(bound, sizeof(bound), " freqBoundPct=%.4f",
+		    r->freqBoundPct);
+	formatBody(body, sizeof(body), edge, &r->base, bound);
+	return (snprintf(buf, len, "gpiocount pin=%u mode=sample edge=%s "
+	    "status=%s samples=%zu sampleRateHz=%.0f perHalf=%s "
+	    "maxGapUs=%.1f usablePct=%.1f windows=%zu shortRunPct=%.1f %s",
+	    pin, edge == GPIOCOUNT_BOTH ? "both" : "rising",
+	    gpioCountStatusName(r->base.status), r->samples, r->sampleRateHz,
+	    perHalf, r->maxGapSec * 1e6, usable, r->windows, shortPct, body));
 }
