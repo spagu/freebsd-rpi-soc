@@ -66,6 +66,22 @@ rpifreqFwCall(struct rpifreqFw *fw, uint32_t tag, uint32_t *val,
 	}
 }
 
+/*
+ * A command string through tag GET_GENCMD_RESULT.  Only the own client
+ * carries it: on the firmware route the get_throttled command belongs to
+ * rpipower, which attaches there with the tree's firmware device, so the
+ * sysctls are not duplicated.
+ */
+int
+rpifreqFwGencmd(struct rpifreqFw *fw, const char *cmd,
+    struct rpisocGencmdReply *rp)
+{
+
+	if (fw->route != RPIFREQ_ROUTE_MAILBOX)
+		return (ENXIO);
+	return (rpifreqMboxGencmd(&fw->mbox, cmd, rp));
+}
+
 /* GET_CLOCK_RATE, GET_MAX_ or GET_MIN_CLOCK_RATE of the ARM clock. */
 int
 rpifreqFwClockRate(struct rpifreqFw *fw, uint32_t tag, uint32_t *hz)

@@ -279,6 +279,18 @@
 #                                              rt_button_refused_state,
 #                                              rt_button_override_and_owner
 #
+# tools/gencmd-check.sh
+#   usage, root, dry run, bad numbers          gc_dry_run_and_usage
+#   not a Pi 5                                 gc_not_a_pi5
+#   load fails / already loaded                gc_load_fails_or_already_loaded
+#   all nodes, plausible, SoC compare          gc_pass
+#   nodes missing                              gc_no_nodes
+#   throttled, temperature, rail limits        gc_implausible_readings
+#   temperature far from SoC / tolerance /
+#     unreadable SoC oid                       gc_temp_far_from_soc
+#   node or cpufreq unreadable in the loop     gc_read_and_cpufreq_failures
+#   dmesg error line; fan stopped / unknown    gc_dmesg_and_fan
+#
 # tools/nvme-check.sh
 #   usage, bad device, bad numbers, root, dry  nv_usage_and_root, nv_dry_run
 #   survey ok; no pcib; empty bus, devlist

@@ -37,6 +37,48 @@ rpisocGencmdValBuild(uint32_t *val, size_t valWords, const char *cmd)
 	return (RPISOC_GENCMD_STATUS_BYTES + textLen);
 }
 
+size_t
+rpisocGencmdMsgBuild(uint32_t *buf, size_t capWords, const char *cmd)
+{
+	size_t reqLen;
+
+	if (buf == NULL || capWords < RPISOC_GENCMD_MSG_WORDS)
+		return (0);
+	reqLen = rpisocGencmdValBuild(&buf[RPISOC_GENCMD_HDR_WORDS],
+	    RPISOC_GENCMD_VAL_WORDS, cmd);
+	if (reqLen == 0)
+		return (0);
+	memset(buf, 0, RPISOC_GENCMD_HDR_WORDS * sizeof(uint32_t));
+	buf[0] = RPISOC_GENCMD_MSG_WORDS * sizeof(uint32_t);
+	buf[1] = RPISOC_GENCMD_CODE_REQUEST;
+	buf[2] = RPISOC_GENCMD_TAG;
+	buf[3] = RPISOC_GENCMD_VAL_BYTES;
+	buf[4] = (uint32_t)reqLen;
+	/* The end tag after the value buffer. */
+	buf[RPISOC_GENCMD_MSG_WORDS - 1] = 0;
+	return (RPISOC_GENCMD_MSG_WORDS * sizeof(uint32_t));
+}
+
+int
+rpisocGencmdMsgDecode(const uint32_t *buf, size_t capWords,
+    struct rpisocGencmdReply *rp)
+{
+	const uint32_t minBytes =
+	    (RPISOC_GENCMD_HDR_WORDS + 1) * sizeof(uint32_t);
+
+	if (capWords < RPISOC_GENCMD_HDR_WORDS + 1 ||
+	    buf[0] % sizeof(uint32_t) != 0 || buf[0] < minBytes ||
+	    buf[0] > capWords * sizeof(uint32_t) || buf[3] > buf[0] - minBytes ||
+	    buf[3] < sizeof(uint32_t) || buf[3] > RPISOC_GENCMD_VAL_BYTES)
+		return (EINVAL);
+	if (buf[1] != RPISOC_GENCMD_CODE_OK)
+		return (EIO);
+	if (buf[2] != RPISOC_GENCMD_TAG)
+		return (EPROTO);
+	return (rpisocGencmdValDecode(&buf[RPISOC_GENCMD_HDR_WORDS], buf[3],
+	    rp));
+}
+
 int
 rpisocGencmdValDecode(const uint32_t *val, size_t valBytes,
     struct rpisocGencmdReply *rp)
@@ -64,6 +106,16 @@ rpisocGencmdValDecode(const uint32_t *val, size_t valBytes,
 	memcpy(rp->text, text, avail);
 	rp->text[avail] = '\0';
 	return (0);
+}
+
+/* Skip white space; the same set as isspace() in the C locale. */
+const char *
+rpisocSkipSpace(const char *text)
+{
+
+	while (*text == ' ' || (*text >= '\t' && *text <= '\r'))
+		text++;
+	return (text);
 }
 
 /* The value of a hex digit, or -1. */
@@ -98,8 +150,7 @@ rpisocThrottledParse(const char *text, uint32_t *bits)
 			return (EINVAL);
 		text++;
 	}
-	while (*text == ' ' || (*text >= '\t' && *text <= '\r'))
-		text++;
+	text = rpisocSkipSpace(text);
 	if (*text != '\0')
 		return (EINVAL);
 	*bits = (uint32_t)v;

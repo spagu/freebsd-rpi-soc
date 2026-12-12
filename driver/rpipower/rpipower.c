@@ -156,8 +156,10 @@ rpipowerDetach(device_t dev)
 		return (0);
 	sx_xlock(&sc->lock);
 	error = rpipowerRestore(sc);
-	if (error == 0)
+	if (error == 0) {
 		sc->detaching = true;
+		sc->fwqBus.closed = true;
+	}
 	sx_xunlock(&sc->lock);
 	if (error != 0)
 		return (error);
@@ -165,9 +167,11 @@ rpipowerDetach(device_t dev)
 	if (error != 0) {
 		sx_xlock(&sc->lock);
 		sc->detaching = false;
+		sc->fwqBus.closed = false;
 		sx_xunlock(&sc->lock);
 		return (error);
 	}
+	rpipowerThrottledDetach(sc);
 	sx_destroy(&sc->lock);
 	sc->lockInit = false;
 	return (0);

@@ -26,6 +26,10 @@ stub() { # name; body on stdin
 
 stub sysctl <<'EOF2'
 echo "sysctl $*" >>"$S/calls"
+if [ "$1" = -aN ]; then
+	ls "$S/val" 2>/dev/null
+	exit 0
+fi
 if [ "$1" = -N ]; then
 	shift
 	found=1

@@ -32,10 +32,17 @@ fi
 mkdir -p "$build"
 ln -sfn "$sysdir/arm64/include" "$build/machine"
 : > "$build/opt_global.h"
+# The kobj interface headers the bus-based files include (device_if.h...).
+for m in kern/device_if kern/bus_if dev/ofw/ofw_bus_if kern/cpufreq_if; do
+	(cd "$build" && awk -f "$sysdir/tools/makeobjops.awk" -- -h \
+	    "$sysdir/$m.m") || exit 1
+done
 
 # KLD_MODULE: as in a module build, so sys/kpilite.h needs no offset.inc.
 fail=0
-for f in common/rpisoc_board common/rpisoc_gencmd rpitemp/rpitemp_conv rpitemp/rpitemp_hw \
+for f in common/rpisoc_board common/rpisoc_gencmd common/rpisoc_fwtext common/rpisoc_fwq rpifreq/rpifreq_gencmd \
+    rpipower/rpipower_throttled rpifreq/rpifreq rpifreq/rpifreq_fw \
+    rpifreq/rpifreq_mbox rpipower/rpipower rpipower/rpipower_sysctl rpitemp/rpitemp_conv rpitemp/rpitemp_hw \
     rpifreq/rpifreq_prop rpifreq/rpifreq_levels rpifreq/rpifreq_mbox_hw \
     rpiwdog/rpiwdog_hw rpirng/rpirng_hw \
     rpipower/rpipower_dom rpipower/rpipower_prop rpigio/rpigio_rule \
