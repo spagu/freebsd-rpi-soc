@@ -8,8 +8,8 @@ KMODDIR?=	/boot/modules
 
 KMOD=	rpipower
 SRCS=	rpipower.c rpipower_fw.c rpipower_sysctl.c
-SRCS+=	rpipower_dom.c rpipower_prop.c
-SRCS+=	rpisoc_board.c rpisoc_detect.c
+SRCS+=	rpipower_dom.c rpipower_prop.c rpipower_throttled.c
+SRCS+=	rpisoc_board.c rpisoc_detect.c rpisoc_gencmd.c
 SRCS+=	device_if.h bus_if.h ofw_bus_if.h
 
 CFLAGS+= -I${.CURDIR}/../common

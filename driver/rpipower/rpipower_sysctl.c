@@ -15,6 +15,8 @@
  *	dev.rpipower.N.domain.<name>.enable	read: as state; write 0 or 1
  *	dev.rpipower.N.domain.<name>.settle_us	time the firmware says the
  *						power needs to be stable
+ *	dev.rpipower.N.throttled.*		get_throttled flags, see
+ *						rpipower_throttled.c
  *
  * The dynamic nodes live in the module's own context, freed (waiting for
  * running handlers) by rpipowerSysctlDetach() before the softc goes.
@@ -162,6 +164,8 @@ rpipowerSysctlAttach(struct rpipowerSoftc *sc)
 		if (error != 0)
 			return (error);
 	}
+	rpipowerThrottledAttach(sc,
+	    SYSCTL_CHILDREN(device_get_sysctl_tree(sc->dev)));
 	return (0);
 }
 

@@ -9,18 +9,11 @@
  * GET_GENCMD_RESULT, read-only commands only.  Host tests in
  * tests/test_vcgencmd.c; vcprop_msg.c dispatches `vcprop gencmd ...` here.
  *
- * [U] The tag number 0x00030080 and the 1024-byte value buffer are from
- * issue #6, whose author cites the vendor's userland source for them; the
- * tag is in neither the vendor's mailbox wiki page nor vcmailbox(7).
- * Layout used, to be settled on a board:
- *	request value buffer: the command text, NUL-terminated, rest zero;
- *		request length word = text length + 1
- *	reply value buffer: word 0 a u32 status (0 for success), then the
- *		NUL-terminated answer text
- *
- * The message is built here with its own one-tag builder: the 256-word
- * buffer is far beyond RPIFREQ_PROP_LIMIT_WORDS, which stays as the
- * kernel-shared limit.
+ * The tag, the value buffer layout and its [U]/[M] notes are in
+ * driver/common/rpisoc_gencmd.h, shared with the kernel.  The message
+ * header is built here with its own one-tag builder: the 256-word buffer
+ * is far beyond RPIFREQ_PROP_LIMIT_WORDS, which stays as the kernel-shared
+ * limit.
  *
  * Allow-list, not deny-list: only these command forms are accepted, words
  * separated by one space; anything else is refused before the device is
@@ -41,21 +34,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "rpisoc_gencmd.h"
 #include "vcprop_msg.h"
 
-#define	VCPROP_GENCMD_TAG		0x00030080u
-#define	VCPROP_GENCMD_VAL_WORDS		256
-#define	VCPROP_GENCMD_VAL_BYTES		(VCPROP_GENCMD_VAL_WORDS * 4)
 #define	VCPROP_GENCMD_MSG_WORDS \
-	(RPIFREQ_HDR_WORDS + VCPROP_GENCMD_VAL_WORDS + 1)
+	(RPIFREQ_HDR_WORDS + RPISOC_GENCMD_VAL_WORDS + 1)
 /* The longest command accepted, bytes; leaves room for the NUL and slack. */
 #define	VCPROP_GENCMD_CMD_MAX		1000
-
-struct vcpropGencmdReply {
-	uint32_t	status;		/* value word 0 */
-	int		truncated;	/* no NUL within the value buffer */
-	char		text[VCPROP_GENCMD_VAL_BYTES];	/* NUL-terminated */
-};
 
 /*
  * Is cmd one of the allowed read-only forms?
@@ -66,7 +51,7 @@ struct vcpropGencmdReply {
 int vcpropGencmdCheck(const char *cmd);
 
 /*
- * Build the request for cmd in buf (capWords words): VCPROP_GENCMD_TAG,
+ * Build the request for cmd in buf (capWords words): RPISOC_GENCMD_TAG,
  * 1024-byte value buffer.  Returns the message size in bytes, or 0 when
  * cmd does not fit the value buffer with its NUL or capWords is too small
  * (buf untouched).  Does not check the allow-list: call
@@ -80,13 +65,13 @@ size_t vcpropGencmdBuild(uint32_t *buf, size_t capWords, const char *cmd);
  *	EINVAL	sizes in the reply do not fit the buffer, or the value
  *		buffer is shorter than the status word
  *	EIO	reply code is not success
- *	EPROTO	reply tag is not VCPROP_GENCMD_TAG
+ *	EPROTO	reply tag is not RPISOC_GENCMD_TAG
  * The kernel clears the response bit of the length word in the copy it
  * returns [R], so the bit is not tested; a nonzero length shorter than the
  * value buffer bounds the text.
  */
 int vcpropGencmdDecode(const uint32_t *buf, size_t capWords,
-	    struct vcpropGencmdReply *rp);
+	    struct rpisocGencmdReply *rp);
 
 /*
  * `vcprop gencmd word ...` (argv after "gencmd"): the words joined by

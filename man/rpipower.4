@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 11, 2026
+.Dd December 12, 2026
 .Dt RPIPOWER 4
 .Os
 .Sh NAME
@@ -133,7 +133,36 @@ for any other value.
 (read-only, unsigned integer)
 The time in microseconds the firmware says the power needs to be stable;
 0 when it did not say.
+.It Va dev.rpipower.0.throttled.raw
+(read-only, unsigned integer)
+The answer of the firmware's
+.Cm get_throttled
+command as a number.
+.It Va dev.rpipower.0.throttled.now. Ns Ar flag
+(read-only, unsigned integer)
+0 or 1, bits 0 to 3 of that answer: what holds at the moment.
+.It Va dev.rpipower.0.throttled.since_boot. Ns Ar flag
+(read-only, unsigned integer)
+0 or 1, bits 16 to 19 of that answer: what has happened since boot.
 .El
+.Pp
+The
+.Ar flag
+is
+.Cm under_voltage ,
+.Cm arm_freq_capped ,
+.Cm throttled
+or
+.Cm soft_temp_limit .
+The
+.Va throttled
+nodes exist only when the firmware answers
+.Cm get_throttled
+at attach; the Raspberry Pi 4 firmware tested does not, and the module
+attaches without them and logs one line.
+The driver sends no other command string.
+Each read asks the firmware at most once a second; a failed read returns
+its error to the reader.
 .Sh SEE ALSO
 .Xr rpifreq 4 ,
 .Xr rpirng 4 ,

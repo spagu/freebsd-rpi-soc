@@ -30,6 +30,14 @@ struct rpipowerDomSc {
 	uint32_t		settleUs;	/* GET_TIMING, 0 if unknown */
 };
 
+/* get_throttled, cached so sysctl polling does not hammer the mailbox. */
+struct rpipowerThrottled {
+	sbintime_t		stamp;		/* of the cached answer */
+	uint32_t		bits;
+	int			error;		/* of the cached read */
+	bool			valid;		/* an answer is cached */
+};
+
 struct rpipowerSoftc {
 	device_t		dev;
 	device_t		fwDev;		/* the tree's firmware device */
@@ -37,6 +45,7 @@ struct rpipowerSoftc {
 	struct sx		lock;		/* firmware calls, memos */
 	bool			lockInit;
 	bool			detaching;	/* set under lock; handlers stop */
+	struct rpipowerThrottled thr;		/* under lock */
 	struct rpipowerDomSc	doms[RPIPOWER_DOM_MAX];
 	size_t			nDoms;
 	struct sysctl_ctx_list	ctx;
@@ -49,6 +58,10 @@ int	rpipowerFwGetState(device_t fw, uint32_t id, bool *on);
 int	rpipowerFwGetTiming(device_t fw, uint32_t id, uint32_t *us);
 /* Sets, waits for stable power, and reads back; EIO if it did not take. */
 int	rpipowerFwSetState(device_t fw, uint32_t id, bool on);
+
+/* rpipower_throttled.c: dev.rpipower.N.throttled, in the module's ctx. */
+void	rpipowerThrottledAttach(struct rpipowerSoftc *sc,
+	    struct sysctl_oid_list *list);
 
 /* rpipower_sysctl.c: hw.rpipower and dev.rpipower.N.domain.<name>. */
 extern int rpipowerAllowControl;	/* hw.rpipower.allow_control, tunable */

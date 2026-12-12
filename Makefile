@@ -15,9 +15,11 @@ INSTALL ?=	install
 # with the firmware mailbox, builds anywhere with a C compiler.
 CC ?=		cc
 VCPROP_SRCS =	tools/vcprop.c tools/vcprop_msg.c tools/vcprop_gencmd.c \
-		tools/vcprop_throttled.c driver/rpifreq/rpifreq_prop.c
+		tools/vcprop_throttled.c driver/rpifreq/rpifreq_prop.c \
+		driver/common/rpisoc_gencmd.c
 VCPROP_HDRS =	tools/vcprop_msg.h tools/vcprop_gencmd.h \
 		tools/vcprop_throttled.h driver/rpifreq/rpifreq_prop.h \
+		driver/common/rpisoc_gencmd.h \
 		driver/rpipower/rpipower_prop.h
 
 # Userland countdown-rate fit (tools/wdograte.c); reads a "ticks ns" sysctl.
@@ -84,7 +86,7 @@ uninstall:
 vcprop: tools/vcprop
 
 tools/vcprop: $(VCPROP_SRCS) $(VCPROP_HDRS)
-	$(CC) -O2 -Wall -Wextra -Werror -Itools -Idriver/rpifreq \
+	$(CC) -O2 -Wall -Wextra -Werror -Itools -Idriver/common -Idriver/rpifreq \
 	    -Idriver/rpipower -o $@ $(VCPROP_SRCS)
 
 wdograte: tools/wdograte

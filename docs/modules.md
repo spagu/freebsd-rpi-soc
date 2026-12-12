@@ -179,6 +179,19 @@ Power domains of the Pi 4 and Zero 2 W, the device tree node `raspberrypi,bcm283
 | `dev.rpipower.0.domain.<name>.state` | 1 on, 0 off, as the firmware reports it |
 | `dev.rpipower.0.domain.<name>.enable` | write 1 or 0 to switch the domain |
 | `dev.rpipower.0.domain.<name>.settle_us` | the firmware's `GET_TIMING` for the id |
+| `dev.rpipower.0.throttled.raw` | the firmware's `get_throttled` answer as a number; only where the firmware answers it |
+| `dev.rpipower.0.throttled.now.<flag>`, `.since_boot.<flag>` | 0 or 1: bits 0-3 now, bits 16-19 since boot; `<flag>` is `under_voltage`, `arm_freq_capped`, `throttled`, `soft_temp_limit` |
+
+#### get_throttled sysctls (issue #6, step 2)
+
+`rpipower_throttled.c` sends the fixed firmware command `get_throttled` (tag `0x00030080`, the value buffer of `tools/vcprop gencmd`) through `bcm2835_firmware_property()` and shows the answer as the `throttled` nodes above. It was put in `rpipower` because that module already attaches on the Pi 3 B, Pi 4 and Zero 2 W with the tree's firmware device and no other module does: `rpifreq` attaches only where the profile has a mailbox address (the Pi 5, with its own client) **[R]** `rpifreqIdentify()`, and that client's buffer holds 9 words, not 256.
+
+- Only the fixed command string is ever sent, no command text is reachable from userland. The value buffer layout and the answer parser are `driver/common/rpisoc_gencmd.[ch]`, shared with `tools/vcprop` (host-tested in `tests/test_vcgencmd.c`).
+- Buffer: `bcm2835_firmware_property()` mallocs the message (`M_WAITOK`) and its only size rule is a length that is a multiple of 4 **[R]** `sys/arm/broadcom/bcm2835/bcm2835_firmware.c`; the 1024-byte value buffer and the decoded reply (about 2 KiB together) are on the heap in the module, not the stack.
+- The read at attach decides whether the nodes exist. A firmware that answers `EIO` (the Pi 4's **[M]** with `tools/vcprop gencmd`) gets no `throttled` nodes; the module attaches as before, logs one line and `bcm2835_mbox` logs its tag error once. A reply with a nonzero status word or without `throttled=0x...` is `EIO` too. A later failed read returns its errno to the reader and never panics.
+- Reads are cached for 1 s, errors too, under the module's lock; the nodes are in the module's sysctl context and go with it at detach.
+- [U] On the Pi 3 B through the kernel path: `bcm2835_firmware_property()` leaves the request length word of the tag header at 0, while `tools/vcprop` sets it to 4 + text length + 1 and that is the layout measured. Check: load `rpipower` on the Pi 3 B and read `sysctl dev.rpipower.0.throttled`; `raw` must equal `vcprop gencmd get_throttled`. If the firmware needs the length word, `bcm2835_firmware_property()` cannot send it and a fix needs an issue or patch for the tree. Zero 2 W and Pi 5 untested; the Pi 5 has no firmware device on ACPI, so `rpipower` does not attach there.
+- Compiled against the 15.1 headers (syntax and warnings with gcc, `make kcheck` for the shared file); not built as a module or run on a board.
 
 Domain names: `sdcard`, `uart0`, `uart1`, `usb`, `i2c0`, `i2c1`, `i2c2`, `spi`, `ccp2tx`, `id9` on the Zero 2 W, the Pi 4 and the Pi 3 B, and `id10` on the Zero 2 W.
 
@@ -239,7 +252,7 @@ vcprop gencmd get_throttled             # a read-only firmware command, tag 0x00
 
 ### vcprop gencmd (issue #6, step 1)
 
-`vcprop gencmd <command>` sends a firmware command string with the mailbox tag `GET_GENCMD_RESULT`, `0x00030080`, and prints the answer. Words after `gencmd` are joined by single spaces. It is the transport for what the vendor's `vcgencmd` tool reads without VCHIQ; step 2 of the issue (sysctls, a rail table) waits for the answers below.
+`vcprop gencmd <command>` sends a firmware command string with the mailbox tag `GET_GENCMD_RESULT`, `0x00030080`, and prints the answer. Words after `gencmd` are joined by single spaces. It is the transport for what the vendor's `vcgencmd` tool reads without VCHIQ; step 2 (`get_throttled` as a sysctl in `rpipower`) is described under rpipower; a rail table still waits for the answers below.
 
 - Read-only by an allow-list, checked before `/dev/vcio` is opened (exit 2 otherwise; at most 1000 bytes, words of `[A-Za-z0-9_]` only where a name is taken):
 
@@ -251,13 +264,13 @@ vcprop gencmd get_throttled             # a read-only firmware command, tag 0x00
   | `measure_volts [core\|sdram_c\|sdram_i\|sdram_p]`, `measure_clock <name>`, `get_config int`, `get_config str`, `version` | voltages, clocks, config, firmware version | **[R]** vendor `vcgencmd` documentation |
 
   Every other command is refused: any `set`, `otp_`, `vcos`, `bootloader_`, config writes, a second command after `;`, a different spelling or case. Host tests cover the allow-list, the refusals, empty and over-long input (`tests/test_vcgencmd.c`).
-- Message: tag `0x00030080` (from issue #6; not in the vendor's mailbox page nor `vcmailbox(7)`), value buffer 1024 bytes (256 words). The request is a `u32` 0, then the command text NUL-terminated, rest zero, request length word = 4 + text length + 1 **[M: Pi 3 B]**: with the text at word 0 the firmware answers status `0xffffffff` and `error=1 error_msg="Command not registered"`. The message is built by `vcpropGencmdBuild()` in `tools/vcprop_gencmd.c`, not by `rpifreqPropBuild()`: its `RPIFREQ_PROP_LIMIT_WORDS` of 10 is the kernel-shared limit and stays.
+- Message: tag `0x00030080` (from issue #6; not in the vendor's mailbox page nor `vcmailbox(7)`), value buffer 1024 bytes (256 words). The request is a `u32` 0, then the command text NUL-terminated, rest zero, request length word = 4 + text length + 1 **[M: Pi 3 B]**: with the text at word 0 the firmware answers status `0xffffffff` and `error=1 error_msg="Command not registered"`. The header is built by `vcpropGencmdBuild()` in `tools/vcprop_gencmd.c` (value buffer by `rpisocGencmdValBuild()`), not by `rpifreqPropBuild()`: its `RPIFREQ_PROP_LIMIT_WORDS` of 10 is the kernel-shared limit and stays.
 - Reply **[M: Pi 3 B]**: value word 0 a `u32` status (0 success), then the NUL-terminated answer text. The length word is not used: the firmware answers 4 (the status word alone) with the text after it, so the text runs to its NUL within the buffer; without NUL it is cut at the buffer with a warning. Output: the text, `status=0x........`, and for `get_throttled` two more lines, `now: under-voltage=no ...` and `since-boot: ...`.
 - Exit: 0 a reply (also with a nonzero status word), 3 `EIO` from the device (the firmware did not answer the tag, as `vcprop unknown`), 1 other errors or a reply whose code or tag is wrong, 2 usage or command not allowed.
 - Pi 3 B **[M]** (firmware `0x6414467a`): `get_throttled` gives `throttled=0x0`; `version` the firmware build line; `measure_temp` `temp=49.4'C`, matching `dev.cpu.0.temperature`; `measure_volts core` `volt=1.2813V`; `measure_clock arm` `frequency(48)=1200126000`; all status 0. `measure_temp pmic` answers the SoC temperature there (no such PMIC on the board).
 - Pi 4 **[M]** (firmware `0x603793c0`): the tag gets `EIO` (`mbox response error`) with every request layout tried, the text at word 0 or after a 0 word, length n + 1 or 1024: this firmware does not know it. The mailbox answers normally after. A newer firmware may; not tried.
 - [U] Zero 2 W and Pi 5: `vcprop gencmd get_throttled`, `version`, `measure_temp`; on the Pi 5 also `measure_temp pmic` and `pmic_read_adc`, after checking `/dev/vcio` exists.
-- Code: `tools/vcprop_gencmd.[ch]` (allow-list, builder, decoder, run), `tools/vcprop_throttled.[ch]` (flag parser), dispatched from `vcpropRun()`.
+- Code: `tools/vcprop_gencmd.[ch]` (allow-list, message header, run), `tools/vcprop_throttled.[ch]` (flag lines), dispatched from `vcpropRun()`; the value buffer and `get_throttled` parser are `driver/common/rpisoc_gencmd.[ch]`, shared with the kernel (`rpipower_throttled.c`).
 
 `GET_POWER_STATE` for ids 0 to 20 on the Zero 2 W, each once with request word 1 set to `0xffffffff` and once to 0 **[M]**: 42 of 42 replies with code `0x80000000` and `len` 8, and no kernel message. Every reply overwrote word 1.
 

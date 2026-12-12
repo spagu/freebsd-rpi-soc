@@ -195,7 +195,7 @@ vcpropUsage(FILE *err)
 	    "gencmd: a read-only firmware command through tag 0x%08x, "
 	    "see vcprop gencmd\n",
 	    VCPROP_FIXED_WORDS, VCPROP_OTP_ROWS, VCPROP_OTP_ROWS,
-	    VCPROP_UNKNOWN_TAG, VCPROP_GENCMD_TAG);
+	    VCPROP_UNKNOWN_TAG, RPISOC_GENCMD_TAG);
 	return (2);
 }
 
@@ -216,7 +216,7 @@ vcpropRun(int argc, char *const argv[], FILE *out, FILE *err,
 		for (i = 0; (t = vcpropTagAt(i)) != NULL; i++)
 			fprintf(out, "%s 0x%08x\n", t->name, t->tag);
 		fprintf(out, "unknown 0x%08x\n", VCPROP_UNKNOWN_TAG);
-		fprintf(out, "gencmd 0x%08x\n", VCPROP_GENCMD_TAG);
+		fprintf(out, "gencmd 0x%08x\n", RPISOC_GENCMD_TAG);
 		return (0);
 	}
 	if (argc < 1 || argv[0][0] == '-')

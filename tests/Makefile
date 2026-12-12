@@ -16,7 +16,8 @@
 #   test_auxspi      driver/rpiauxspi/rpiauxspi_hw.c (aux SPI logic)
 #   test_pmic        driver/rpipmic/rpipmic_conv.c (PMIC registers, conversion)
 #   test_vcprop      tools/vcprop_msg.c (/dev/vcio probe without the device)
-#   test_vcgencmd    tools/vcprop_gencmd.c, tools/vcprop_throttled.c
+#   test_vcgencmd    tools/vcprop_gencmd.c, tools/vcprop_throttled.c,
+#                    driver/common/rpisoc_gencmd.c (command value buffer)
 #   test_wdograte    tools/wdograte_fit.c (WDOG countdown fit)
 #
 # `make test-tools` runs the stub-driven tests of the on-target scripts in
@@ -75,11 +76,11 @@ test_auxspi: test_auxspi.c check.h $(D)/rpiauxspi/rpiauxspi_hw.c $(D)/rpiauxspi/
 test_pmic: test_pmic.c check.h $(D)/rpipmic/rpipmic_conv.c $(D)/rpipmic/rpipmic_conv.h
 	$(CC) $(TESTFLAGS) -I$(D)/rpipmic -o $@ test_pmic.c $(D)/rpipmic/rpipmic_conv.c
 
-test_vcprop: test_vcprop.c check.h $(T)/vcprop_msg.c $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.c $(D)/rpifreq/rpifreq_prop.h $(D)/rpipower/rpipower_prop.h
-	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcprop.c $(T)/vcprop_msg.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c $(D)/rpifreq/rpifreq_prop.c
+test_vcprop: test_vcprop.c check.h $(T)/vcprop_msg.c $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.c $(D)/rpifreq/rpifreq_prop.h $(D)/common/rpisoc_gencmd.c $(D)/common/rpisoc_gencmd.h $(D)/rpipower/rpipower_prop.h
+	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcprop.c $(T)/vcprop_msg.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c $(D)/rpifreq/rpifreq_prop.c $(D)/common/rpisoc_gencmd.c
 
-test_vcgencmd: test_vcgencmd.c check.h $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.h
-	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcgencmd.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c
+test_vcgencmd: test_vcgencmd.c check.h $(T)/vcprop_msg.h $(T)/vcprop_gencmd.c $(T)/vcprop_gencmd.h $(T)/vcprop_throttled.c $(T)/vcprop_throttled.h $(D)/rpifreq/rpifreq_prop.h $(D)/common/rpisoc_gencmd.c $(D)/common/rpisoc_gencmd.h
+	$(CC) $(TESTFLAGS) -I$(T) -I$(D)/rpifreq -I$(D)/rpipower -o $@ test_vcgencmd.c $(T)/vcprop_gencmd.c $(T)/vcprop_throttled.c $(D)/common/rpisoc_gencmd.c
 
 test_wdograte: test_wdograte.c check.h $(T)/wdograte_fit.c $(T)/wdograte_fit.h
 	$(CC) $(TESTFLAGS) -I$(T) -o $@ test_wdograte.c $(T)/wdograte_fit.c -lm
@@ -126,6 +127,7 @@ coverage: test
 	sh coverage.sh test_vcprop vcprop_msg
 	sh coverage.sh test_vcgencmd vcprop_gencmd
 	sh coverage.sh test_vcgencmd vcprop_throttled
+	sh coverage.sh test_vcgencmd rpisoc_gencmd
 	sh coverage.sh test_wdograte wdograte_fit
 
 test-tools:

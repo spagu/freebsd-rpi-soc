@@ -15,8 +15,6 @@
 #include "vcprop_gencmd.h"
 #include "vcprop_throttled.h"
 
-#define	VCPROP_GENCMD_STATUS_BYTES	sizeof(uint32_t)
-
 /* One allowed command verb and the arguments it takes. */
 struct vcpropGencmdForm {
 	const char		*verb;
@@ -97,65 +95,41 @@ vcpropGencmdCheck(const char *cmd)
 size_t
 vcpropGencmdBuild(uint32_t *buf, size_t capWords, const char *cmd)
 {
-	size_t textLen;
+	size_t reqLen;
 
-	if (buf == NULL)
+	if (buf == NULL || capWords < VCPROP_GENCMD_MSG_WORDS)
 		return (0);
-	textLen = strlen(cmd) + 1;
-	if (textLen > VCPROP_GENCMD_VAL_BYTES - VCPROP_GENCMD_STATUS_BYTES ||
-	    capWords < VCPROP_GENCMD_MSG_WORDS)
+	reqLen = rpisocGencmdValBuild(&buf[RPIFREQ_HDR_WORDS],
+	    RPISOC_GENCMD_VAL_WORDS, cmd);
+	if (reqLen == 0)
 		return (0);
-	memset(buf, 0, VCPROP_GENCMD_MSG_WORDS * sizeof(uint32_t));
+	memset(buf, 0, RPIFREQ_HDR_WORDS * sizeof(uint32_t));
 	buf[0] = VCPROP_GENCMD_MSG_WORDS * sizeof(uint32_t);
 	buf[1] = RPIFREQ_CODE_REQUEST;
-	buf[2] = VCPROP_GENCMD_TAG;
-	buf[3] = VCPROP_GENCMD_VAL_BYTES;
-	/*
-	 * The request is a 0 word, then the text: with the text at word 0
-	 * the Pi 3 B firmware answers "Command not registered" [M].
-	 */
-	buf[4] = (uint32_t)(VCPROP_GENCMD_STATUS_BYTES + textLen);
-	buf[RPIFREQ_HDR_WORDS] = 0;
-	memcpy(&buf[RPIFREQ_HDR_WORDS + 1], cmd, textLen);
+	buf[2] = RPISOC_GENCMD_TAG;
+	buf[3] = RPISOC_GENCMD_VAL_BYTES;
+	buf[4] = (uint32_t)reqLen;
+	/* The end tag after the value buffer. */
+	buf[VCPROP_GENCMD_MSG_WORDS - 1] = 0;
 	return (VCPROP_GENCMD_MSG_WORDS * sizeof(uint32_t));
 }
 
 int
 vcpropGencmdDecode(const uint32_t *buf, size_t capWords,
-    struct vcpropGencmdReply *rp)
+    struct rpisocGencmdReply *rp)
 {
 	const uint32_t minBytes = (RPIFREQ_HDR_WORDS + 1) * sizeof(uint32_t);
-	const char *text;
-	uint32_t avail;
-	const char *nul;
 
 	if (capWords < RPIFREQ_HDR_WORDS + 1 ||
 	    buf[0] % sizeof(uint32_t) != 0 || buf[0] < minBytes ||
 	    buf[0] > capWords * sizeof(uint32_t) || buf[3] > buf[0] - minBytes ||
-	    buf[3] < VCPROP_GENCMD_STATUS_BYTES ||
-	    buf[3] > VCPROP_GENCMD_VAL_BYTES)
+	    buf[3] < sizeof(uint32_t) || buf[3] > RPISOC_GENCMD_VAL_BYTES)
 		return (EINVAL);
 	if (buf[1] != RPIFREQ_CODE_RESPONSE_OK)
 		return (EIO);
-	if (buf[2] != VCPROP_GENCMD_TAG)
+	if (buf[2] != RPISOC_GENCMD_TAG)
 		return (EPROTO);
-	memset(rp, 0, sizeof(*rp));
-	rp->status = buf[RPIFREQ_HDR_WORDS];
-	/*
-	 * The text runs to its NUL within the value buffer.  The length
-	 * word is not used: the Pi 3 B firmware answers 4, the status word
-	 * alone, with the text after it [M].
-	 */
-	avail = buf[3] - VCPROP_GENCMD_STATUS_BYTES;
-	text = (const char *)&buf[RPIFREQ_HDR_WORDS + 1];
-	nul = memchr(text, '\0', avail);
-	if (nul != NULL)
-		avail = (uint32_t)(nul - text);
-	else
-		rp->truncated = avail > 0;
-	memcpy(rp->text, text, avail);
-	rp->text[avail] = '\0';
-	return (0);
+	return (rpisocGencmdValDecode(&buf[RPIFREQ_HDR_WORDS], buf[3], rp));
 }
 
 /* The command from the words, joined by spaces; 0 or E2BIG. */
@@ -193,19 +167,19 @@ vcpropGencmdUsage(FILE *err)
 	    "  get_config int | get_config str\n"
 	    "  version\n"
 	    "sends tag 0x%08x; exit 0 a reply, 3 EIO from the device\n",
-	    VCPROP_GENCMD_TAG);
+	    RPISOC_GENCMD_TAG);
 	return (2);
 }
 
 /* get_throttled: the answer as named flags, after the raw text. */
 static void
-vcpropGencmdThrottled(const struct vcpropGencmdReply *rp, FILE *out,
+vcpropGencmdThrottled(const struct rpisocGencmdReply *rp, FILE *out,
     FILE *err)
 {
 	char line[128];
 	uint32_t bits;
 
-	if (vcpropThrottledParse(rp->text, &bits) != 0) {
+	if (rpisocThrottledParse(rp->text, &bits) != 0) {
 		fprintf(err, "vcprop: get_throttled answer not "
 		    "\"throttled=0x...\"\n");
 		return;
@@ -223,7 +197,7 @@ vcpropGencmdRun(int argc, char *const argv[], FILE *out, FILE *err,
 {
 	uint32_t buf[VCPROP_GENCMD_MSG_WORDS];
 	char cmd[VCPROP_GENCMD_CMD_MAX + 1];
-	struct vcpropGencmdReply rp;
+	struct rpisocGencmdReply rp;
 	size_t textLen;
 	int error;
 
@@ -243,11 +217,11 @@ vcpropGencmdRun(int argc, char *const argv[], FILE *out, FILE *err,
 		if (error == EIO) {
 			fprintf(err, "vcprop: gencmd tag 0x%08x: EIO, the "
 			    "firmware did not answer it (see dmesg)\n",
-			    VCPROP_GENCMD_TAG);
+			    RPISOC_GENCMD_TAG);
 			return (3);
 		}
 		fprintf(err, "vcprop: gencmd tag 0x%08x: %s\n",
-		    VCPROP_GENCMD_TAG, strerror(error));
+		    RPISOC_GENCMD_TAG, strerror(error));
 		return (1);
 	}
 	if ((error = vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS,

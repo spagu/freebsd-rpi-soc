@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `rpipower` (#6, step 2): `dev.rpipower.0.throttled.raw` and `.now.` / `.since_boot.` `{under_voltage, arm_freq_capped, throttled, soft_temp_limit}`, the firmware's `get_throttled` answer (bits 0-3 now, 16-19 since boot), read only. Only the fixed command is sent through `bcm2835_firmware_property()`; 1024-byte buffer on the heap; reads cached for 1 s. The nodes are created only when the firmware answers at attach (the Pi 4 firmware answers `EIO`: no nodes, module attaches, one log line). Shared code moved to `driver/common/rpisoc_gencmd.[ch]` (value buffer, reply decoder, `get_throttled` parser) and used by `tools/vcprop gencmd` too; `vcpropThrottledParse` and the `vcprop` gencmd constants are now `rpisoc*` / `RPISOC_*`. Host tests at 100% of `rpisoc_gencmd.c`; `make kcheck` covers it; man page `rpipower.4`. **[U]** Compiled (syntax, gcc) against the 15.1 headers, not built as a module or run on a board; whether the Pi 3 B answers with the request length word left 0 by `bcm2835_firmware_property()` is open.
+
 ### Tested
 
 - Pi 4, watchdog countdown rate (patch 0003 check 2), armed with `watchdog -t 8` and read kernel-side through `tools/wdogpeek`: 62 500 ticks/s, not the 65 536 that `bcmwd` and `rpiwdog` assume, 3 of 3 runs, residual 0.3 ticks or less; a timeout runs about 4.9 % longer than requested. `watchdog -t 0` disarmed it every time, no reset. Drivers unchanged; the Pi 5 run is still open.

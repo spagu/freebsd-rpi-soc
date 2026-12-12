@@ -84,7 +84,7 @@ static void
 testBuild(void)
 {
 	uint32_t buf[VCPROP_GENCMD_MSG_WORDS + 4];
-	char cmd[VCPROP_GENCMD_VAL_BYTES + 1];
+	char cmd[RPISOC_GENCMD_VAL_BYTES + 1];
 	size_t i;
 
 	memset(buf, 0xa5, sizeof(buf));
@@ -122,7 +122,7 @@ static void
 fillReply(uint32_t *buf, uint32_t status, const char *text)
 {
 	vcpropGencmdBuild(buf, VCPROP_GENCMD_MSG_WORDS, "version");
-	memset(&buf[5], 0, VCPROP_GENCMD_VAL_BYTES);
+	memset(&buf[5], 0, RPISOC_GENCMD_VAL_BYTES);
 	buf[1] = RPIFREQ_CODE_RESPONSE_OK;
 	buf[5] = status;
 	memcpy(&buf[6], text, strlen(text) + 1);
@@ -133,7 +133,7 @@ static void
 testDecode(void)
 {
 	uint32_t buf[VCPROP_GENCMD_MSG_WORDS];
-	struct vcpropGencmdReply rp;
+	struct rpisocGencmdReply rp;
 
 	fillReply(buf, 0, "throttled=0x50005\n");
 	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == 0);
@@ -155,11 +155,11 @@ testDecode(void)
 
 	/* No NUL anywhere: cut at the value buffer, flagged. */
 	fillReply(buf, 0, "x");
-	memset(&buf[6], 'z', VCPROP_GENCMD_VAL_BYTES - 4);
+	memset(&buf[6], 'z', RPISOC_GENCMD_VAL_BYTES - 4);
 	buf[4] = 0;
 	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == 0);
-	CHECK(rp.truncated && strlen(rp.text) == VCPROP_GENCMD_VAL_BYTES - 4 &&
-	    rp.text[0] == 'z' && rp.text[VCPROP_GENCMD_VAL_BYTES - 5] == 'z');
+	CHECK(rp.truncated && strlen(rp.text) == RPISOC_GENCMD_VAL_BYTES - 4 &&
+	    rp.text[0] == 'z' && rp.text[RPISOC_GENCMD_VAL_BYTES - 5] == 'z');
 
 	/*
 	 * The length word does not bound the text: the Pi 3 B firmware
@@ -180,7 +180,7 @@ testDecode(void)
 	buf[1] = RPIFREQ_CODE_RESPONSE_OK;
 	buf[2] = 0x00030081u;
 	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == EPROTO);
-	buf[2] = VCPROP_GENCMD_TAG;
+	buf[2] = RPISOC_GENCMD_TAG;
 	CHECK(vcpropGencmdDecode(buf, 5, &rp) == EINVAL);
 	buf[0] = 1049;
 	CHECK(vcpropGencmdDecode(buf, VCPROP_GENCMD_MSG_WORDS, &rp) == EINVAL);
@@ -202,8 +202,8 @@ testDecode(void)
 		memset(big, 0, sizeof(big));
 		big[0] = sizeof(big);
 		big[1] = RPIFREQ_CODE_RESPONSE_OK;
-		big[2] = VCPROP_GENCMD_TAG;
-		big[3] = VCPROP_GENCMD_VAL_BYTES + 4;
+		big[2] = RPISOC_GENCMD_TAG;
+		big[3] = RPISOC_GENCMD_VAL_BYTES + 4;
 		CHECK(vcpropGencmdDecode(big, VCPROP_GENCMD_MSG_WORDS + 4,
 		    &rp) == EINVAL);
 	}
@@ -235,7 +235,7 @@ fakeXfer(void *ctx, uint32_t *buf)
 	buf[2] = f->tag;
 	buf[4] = 0;
 	buf[5] = f->status;
-	memset(&buf[6], f->noNul ? 'q' : 0, VCPROP_GENCMD_VAL_BYTES - 4);
+	memset(&buf[6], f->noNul ? 'q' : 0, RPISOC_GENCMD_VAL_BYTES - 4);
 	if (!f->noNul)
 		memcpy(&buf[6], f->text, strlen(f->text) + 1);
 	return (0);
@@ -249,7 +249,7 @@ fakeOk(const char *text)
 	memset(&f, 0, sizeof(f));
 	f.size = VCPROP_GENCMD_MSG_WORDS * 4;
 	f.code = RPIFREQ_CODE_RESPONSE_OK;
-	f.tag = VCPROP_GENCMD_TAG;
+	f.tag = RPISOC_GENCMD_TAG;
 	f.text = text;
 	return (f);
 }
@@ -424,23 +424,23 @@ testThrottledParse(void)
 {
 	uint32_t bits = 99;
 
-	CHECK(vcpropThrottledParse("throttled=0x0", &bits) == 0 && bits == 0);
-	CHECK(vcpropThrottledParse("throttled=0x50005\n", &bits) == 0 &&
+	CHECK(rpisocThrottledParse("throttled=0x0", &bits) == 0 && bits == 0);
+	CHECK(rpisocThrottledParse("throttled=0x50005\n", &bits) == 0 &&
 	    bits == 0x50005u);
-	CHECK(vcpropThrottledParse("throttled=0xFfFfFfFf \t\n", &bits) == 0 &&
+	CHECK(rpisocThrottledParse("throttled=0xFfFfFfFf \t\n", &bits) == 0 &&
 	    bits == 0xffffffffu);
 	bits = 7;
-	CHECK(vcpropThrottledParse("", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0x", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0xg", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=5", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0x 5", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0x-5", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("Throttled=0x5", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0x5 x", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0x5x", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0x100000000", &bits) == EINVAL);
-	CHECK(vcpropThrottledParse("throttled=0xfffffffffffffffffff", &bits) ==
+	CHECK(rpisocThrottledParse("", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0x", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0xg", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=5", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0x 5", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0x-5", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("Throttled=0x5", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0x5 x", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0x5x", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0x100000000", &bits) == EINVAL);
+	CHECK(rpisocThrottledParse("throttled=0xfffffffffffffffffff", &bits) ==
 	    EINVAL);
 	CHECK(bits == 7);
 }
@@ -482,6 +482,36 @@ testThrottledFormat(void)
 	CHECK(vcpropThrottledFormat(0, 0, out, n + 1) == 0);
 	CHECK(vcpropThrottledFormat(0, 0, out, 5) == ENOSPC);
 }
+/* The value buffer alone, as the kernel sends and reads it. */
+static void
+testValBuffer(void)
+{
+	uint32_t val[RPISOC_GENCMD_VAL_WORDS + 1];
+	struct rpisocGencmdReply rp;
+
+	memset(val, 0xa5, sizeof(val));
+	CHECK(rpisocGencmdValBuild(val, RPISOC_GENCMD_VAL_WORDS,
+	    RPISOC_GENCMD_THROTTLED) == 18);
+	CHECK(val[0] == 0 && memcmp(&val[1], "get_throttled", 14) == 0 &&
+	    val[255] == 0 && val[256] == 0xa5a5a5a5u);
+	memset(val, 0x5a, sizeof(val));
+	CHECK(rpisocGencmdValBuild(val, RPISOC_GENCMD_VAL_WORDS - 1,
+	    "version") == 0 && val[0] == 0x5a5a5a5au);
+	CHECK(rpisocGencmdValBuild(NULL, RPISOC_GENCMD_VAL_WORDS,
+	    "version") == 0);
+
+	val[0] = 0;
+	memcpy(&val[1], "throttled=0x50005\n", 19);
+	CHECK(rpisocGencmdValDecode(val, RPISOC_GENCMD_VAL_BYTES, &rp) == 0);
+	CHECK(rp.status == 0 && !rp.truncated &&
+	    strcmp(rp.text, "throttled=0x50005\n") == 0);
+	CHECK(rpisocGencmdValDecode(val, 3, &rp) == EINVAL);
+	CHECK(rpisocGencmdValDecode(val, RPISOC_GENCMD_VAL_BYTES + 4,
+	    &rp) == EINVAL);
+	CHECK(rpisocGencmdValDecode(val, 4, &rp) == 0 && rp.text[0] == '\0' &&
+	    !rp.truncated);
+}
+
 
 int
 main(void)
@@ -492,6 +522,7 @@ main(void)
 	testCheckLength();
 	testBuild();
 	testDecode();
+	testValBuffer();
 	testRun();
 	testThrottledParse();
 	testThrottledFormat();
