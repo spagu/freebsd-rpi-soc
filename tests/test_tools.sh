@@ -258,6 +258,7 @@
 #   efirtc present / absent, time-of-day
 #     warning, boottime form, clock before
 #     boottime or unreadable                   rt_survey_pass, rt_no_efirtc,
+#                                              rt_efirtc_only_in_boot_log,
 #                                              rt_time_of_day_warning,
 #                                              rt_plain_boottime_number,
 #                                              rt_clock_before_boottime

@@ -58,6 +58,7 @@ compareFile=""
 settle=${RPISOC_RTC_SETTLE:-5}
 tol=${RPISOC_RTC_TOL:-120}
 buttonSecs=${RPISOC_BUTTON_SECS:-10}
+bootLog=${RPISOC_BOOT_LOG:-/var/run/dmesg.boot}
 usage="usage: rtc-check.sh [-n] [-b] [-w FILE] [-c FILE]"
 
 while getopts nbw:c: opt; do
@@ -119,19 +120,22 @@ listing() {
 # bootSeconds: the seconds of kern.boottime, "{ sec = N, usec = M } ..." or N.
 bootSeconds() {
 	sysctl -n kern.boottime 2>/dev/null |
-	    sed -n 's/^[^0-9]*sec = \([0-9][0-9]*\).*/\1/p;t;s/^\([0-9][0-9]*\)$/\1/p'
+	    sed -n -e 's/^\([0-9][0-9]*\)$/\1/p' \
+	    -e 's/^[^0-9]*sec = \([0-9][0-9]*\).*/\1/p'
 }
 
 # ---- read only survey ------------------------------------------------------
 
-dmesg >"$rpisocTmp/dmesg.0" 2>/dev/null
+# The message buffer may have wrapped since boot; the saved copy has not.
+cat "$bootLog" >"$rpisocTmp/dmesg.0" 2>/dev/null
+dmesg >>"$rpisocTmp/dmesg.0" 2>/dev/null
 if grep -i efirtc "$rpisocTmp/dmesg.0" >"$rpisocTmp/efi"; then
 	while read -r line; do logInfo "dmesg: $line"; done <"$rpisocTmp/efi"
 	stepDone efirtc 0 "efirtc present in dmesg"
 else
 	stepDone efirtc 1 "no efirtc line in dmesg: firmware may lack GetTime/SetTime or efirt is off [U]"
 fi
-if grep -i -E 'time-of-day|CLOCK_SETTIME' "$rpisocTmp/dmesg.0" >"$rpisocTmp/tod"; then
+if grep -i -E 'no time-of-day|CLOCK_SETTIME' "$rpisocTmp/dmesg.0" >"$rpisocTmp/tod"; then
 	while read -r line; do logFail "dmesg: $line"; done <"$rpisocTmp/tod"
 	stepDone tod 1 "the kernel could not use the clock"
 else

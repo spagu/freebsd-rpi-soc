@@ -15,6 +15,7 @@ rtBase() {
 	setOid hw.acpi.power_button_state NONE
 	echo 1000 >"$STUB_STATE/clock"
 	export RPISOC_OWNER_PRESENT=1
+	export RPISOC_BOOT_LOG="$STUB_STATE/dmesg.boot"
 }
 
 case_rt_survey_pass() {
@@ -44,6 +45,17 @@ case_rt_no_efirtc() {
 	runTool rtc-check.sh
 	expectRc 1
 	expectOut 'STEP efirtc FAIL no efirtc line in dmesg'
+}
+
+case_rt_efirtc_only_in_boot_log() {
+	rtBase
+	echo 'nothing here' >"$STUB_STATE/dmesg.out"
+	echo 'efirtc0: registered as a time-of-day clock, resolution 1.000000s' \
+	    >"$STUB_STATE/dmesg.boot"
+	runTool rtc-check.sh
+	expectRc 0
+	expectOut 'STEP efirtc PASS'
+	expectOut 'STEP tod PASS'
 }
 
 case_rt_time_of_day_warning() {
