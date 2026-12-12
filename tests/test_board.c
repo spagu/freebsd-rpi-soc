@@ -184,6 +184,24 @@ main(void)
 	CHECK(p != NULL && p->auxSpiClockId == 4);
 	CHECK(p != NULL && p->pmicAddr == 0);
 
+	/* Pi 2 B v1.1 (BCM2836, armv7): its own offset; ids 0..8 only. */
+	p = rpisocProfileByFdt(matchName, "raspberrypi,2-model-b");
+	CHECK(p != NULL && p->board == RPISOC_BOARD_PI2);
+	CHECK(p != NULL && strcmp(p->name, "Raspberry Pi 2 Model B") == 0);
+	CHECK(p != NULL && p->temp.base == 0 && p->wdogBase == 0 &&
+	    p->rngBase == 0 && p->mboxBase == 0);
+	CHECK(p != NULL && p->temp.reg == 0x04 && p->temp.validMask == 1u << 10);
+	CHECK(p != NULL && p->temp.slope == -538 && p->temp.offset == 407000);
+	CHECK(p != NULL && p->powerIdMask == 0x1ffu);
+	CHECK(p != NULL && p->mboxDma.size == 0 && !p->mboxClientOn);
+	CHECK(p != NULL && p->gio.base == 0);
+	CHECK(p != NULL && p->gpclk.oscHz == 19200000u &&
+	    p->gpclk.plldHz == 500000000u);
+	CHECK(p != NULL && p->bscs.busBase == 0x7e214000u &&
+	    p->bscs.pin[0] == 18 && p->bscs.pin[3] == 21);
+	CHECK(p != NULL && p->auxSpiClockId == 4);
+	CHECK(p != NULL && p->pmicAddr == 0);
+
 	/* The SMBIOS name is not a device tree compatible string. */
 	CHECK(rpisocProfileByFdt(matchName, "Raspberry Pi 5 Model B") == NULL);
 	CHECK(rpisocProfileByFdt(matchNone, NULL) == NULL);

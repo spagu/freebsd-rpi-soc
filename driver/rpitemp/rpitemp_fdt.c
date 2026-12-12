@@ -14,7 +14,8 @@
  * 0x200 through it.
  *
  * Zero 2 W: "brcm,bcm2837-thermal" has its own reg on the soc bus, and
- * the status register is at 0x04.
+ * the status register is at 0x04.  Pi 2 B v1.1: the same block as
+ * "brcm,bcm2836-thermal".
  *
  * The control register is never written: the firmware started the
  * sensor, and an invalid reading is reported, not repaired.  Which
@@ -47,6 +48,7 @@ enum rpitempAccess {
 static const struct ofw_compat_data rpitempCompat[] = {
 	{ "brcm,bcm2711-thermal",	RPITEMP_VIA_SYSCON },
 	{ "brcm,bcm2837-thermal",	RPITEMP_VIA_MEMORY },
+	{ "brcm,bcm2836-thermal",	RPITEMP_VIA_MEMORY },
 	{ NULL,				0 }
 };
 

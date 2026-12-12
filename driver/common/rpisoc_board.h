@@ -8,7 +8,7 @@
  * Board profiles shared by the modules of this repository.  A profile
  * holds what differs between the boards: whether the SoC blocks are
  * reached by physical address (Pi 5, started through ACPI) or through
- * the device tree (Pi 4, Zero 2 W, Pi 3 B), where the blocks are, and the
+ * the device tree (Pi 4, Zero 2 W, Pi 3 B, Pi 2 B), where the blocks are, and the
  * temperature conversion.  Modules look a profile up once at load and
  * never test for a board by name.
  *
@@ -31,6 +31,7 @@ enum rpisocBoard {
 	RPISOC_BOARD_ZERO2W,
 	RPISOC_BOARD_PI5,
 	RPISOC_BOARD_PI3,
+	RPISOC_BOARD_PI2,	/* v1.1, BCM2836, armv7 */
 };
 
 /* How a profile is recognised. */

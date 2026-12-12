@@ -32,6 +32,8 @@ Run on the Pi 5 (phases 0 to 3):
 
 Run on the Zero 2 W: `rpitemp` (phase 4, 20 of 20 cycles, within 1.5 °C of the firmware's reading over 1380 samples) and `rpipower` (phase 5): 9 of 9 domains, 20 of 20 load and unload cycles with states unchanged. The firmware ignores a switch request for 6 of the 6 ids tried among 2 and 4 to 8, so those domains cannot be switched; details in [docs/modules.md](docs/modules.md).
 
+Run on the Pi 2 Model B v1.1 (32-bit, FreeBSD 15.2 armv7): `make modules` builds the six modules that are not Pi 5 only; `rpitemp` (within 1.2 °C of the firmware over 1000 samples), `rpipower` (9 domains, read only), `rpiclk`, `rpibscs`, `rpiauxspi` and `rpipmic` load and unload 20 of 20. The armv7 GENERIC kernel leaves the hardware RNG without a driver; see [docs/modules.md](docs/modules.md).
+
 On the Pi 4, `rpitemp` agrees with the firmware's temperature within about 2 °C over 1000 samples (the sensor's own read-to-read spread is up to 2.5 °C) and `rpipower` attaches with 10 domains (ids 0 to 9), states unchanged over 20 of 20 load and unload cycles; the firmware switches `id9` and ignores a switch of `uart1`, `i2c0`, `i2c1`, `i2c2`, `spi` and `ccp2tx`. Details in [docs/modules.md](docs/modules.md). The table below shows what stock GENERIC does.
 
 | Function | Pi 4 | Zero 2 W | Pi 3 B | Pi 5 |
@@ -52,16 +54,16 @@ The Pi 5 column is where the work is; `rpifreq`, `rpiwdog` and `rpirng` fill its
 
 | Module | Boards | Gives |
 | --- | --- | --- |
-| `rpitemp` | Pi 5, Pi 4, Zero 2 W, Pi 3 B | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
+| `rpitemp` | Pi 5, Pi 4, Zero 2 W, Pi 3 B, Pi 2 B v1.1 | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
 | `rpifreq` | Pi 5 | cpufreq(4): `dev.cpu.0.freq`, its levels, `powerd(8)` |
 | `rpiwdog` | Pi 5 | watchdog(9) for `watchdogd(8)`, timeouts up to 15.99 s; `hw.rpiwdog.ticks_left`, `hw.rpiwdog.sample` |
 | `rpirng` | Pi 5 | a random(4) source |
 | `rpigio` | Pi 5 | gpio(4) for GIO bank 0: `WL_ON` (28) and `BT_ON` (29) as `/dev/gpiocN` outputs; BT_ON is switched to output on first use; stores only with `hw.rpigio.write=1` |
-| `rpiclk` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpiclk.0.gp0` to `gp2` `.{source,mash,rate,enable}`: the general-purpose clocks GPCLK0-2 for a header pin; read only unless `hw.rpiclk.allow_control=1`; maps only the six GP registers, beside `bcm2835_clkman`; pin functions are set with `dev.gpio.N.pin.P.function`; run on the Pi 3 B, read-only on the Pi 4, pin output not measured |
-| `rpibscs` | Pi 4, Zero 2 W, Pi 3 B | `/dev/rpibscs0`: the board as an I2C slave (7-bit address, read = bytes the master wrote, write = bytes the master reads); off until `hw.rpibscs.enable=1`; never changes pin functions; built on the Pi 3 B, not run yet |
-| `rpiauxspi` | Pi 4, Zero 2 W, Pi 3 B | spibus(4) for the auxiliary SPI1 and SPI2 (3 chip selects each, modes 0 to 3, polled); the pins must already be on alt4; shares `AUX_ENABLES` with the mini UART and sets only its own bit; `hw.rpiauxspi.coreHz` overrides the clock rate the divider assumes; built on the Pi 3 B, not run yet |
+| `rpiclk` | Pi 4, Zero 2 W, Pi 3 B, Pi 2 B v1.1 | `dev.rpiclk.0.gp0` to `gp2` `.{source,mash,rate,enable}`: the general-purpose clocks GPCLK0-2 for a header pin; read only unless `hw.rpiclk.allow_control=1`; maps only the six GP registers, beside `bcm2835_clkman`; pin functions are set with `dev.gpio.N.pin.P.function`; run on the Pi 3 B, read-only on the Pi 4, pin output not measured |
+| `rpibscs` | Pi 4, Zero 2 W, Pi 3 B, Pi 2 B v1.1 | `/dev/rpibscs0`: the board as an I2C slave (7-bit address, read = bytes the master wrote, write = bytes the master reads); off until `hw.rpibscs.enable=1`; never changes pin functions; built on the Pi 3 B, not run yet |
+| `rpiauxspi` | Pi 4, Zero 2 W, Pi 3 B, Pi 2 B v1.1 | spibus(4) for the auxiliary SPI1 and SPI2 (3 chip selects each, modes 0 to 3, polled); the pins must already be on alt4; shares `AUX_ENABLES` with the mini UART and sets only its own bit; `hw.rpiauxspi.coreHz` overrides the clock rate the divider assumes; built on the Pi 3 B, not run yet |
 | `rpipmic` | Pi 4 | `dev.rpipmic.0.{temperature,tempRaw,an0,an1}`: the MxL7704 PMIC's temperature and two ADC codes over `iicbus(4)`, address 0x2D; read-only (only the register numbers 0x1B to 0x1D are sent); off until `hw.rpipmic.enable=1`; `hw.rpipmic.addr` and `hw.rpipmic.bus` override the address and name the bus; needs an I2C controller enabled in `config.txt`, which the module does not do; loads on the Pi 3 B and Pi 4 (attaches nothing without an I2C controller); PMIC not read yet |
-| `rpipower` | Pi 4, Zero 2 W, Pi 3 B | `dev.rpipower.0.throttled.*`: firmware `get_throttled` flags (under-voltage, frequency cap, throttled, soft temperature limit; **[M]** on the Pi 3 B, none on the Pi 4 firmware **[M]**); `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W, `id9` on the Pi 4 and Pi 3 B |
+| `rpipower` | Pi 4, Zero 2 W, Pi 3 B, Pi 2 B v1.1 | `dev.rpipower.0.throttled.*`: firmware `get_throttled` flags (under-voltage, frequency cap, throttled, soft temperature limit; **[M]** on the Pi 3 B, none on the Pi 4 firmware **[M]**); `dev.rpipower.0.domain.*`: power domain state; switching only with `hw.rpipower.allow_control=1`; ids 9 and 10 as `id9`/`id10` on the Zero 2 W, `id9` on the Pi 4 and Pi 3 B |
 
 Each module has a manual page in `man/`.
 
@@ -69,7 +71,7 @@ Each module has a manual page in `man/`.
 make test        # host tests of the C code and the tools/ scripts, any machine with a C compiler, gcov and a POSIX sh
 make coverage    # fails below 98% lines or branches per file
 make kcheck      # compile the _KERNEL branches against a FreeBSD sys/ tree (SYSDIR=/usr/src/sys by default)
-make modules     # on FreeBSD 15.1 with kernel sources in /usr/src/sys
+make modules     # on FreeBSD 15.1 or later with kernel sources in /usr/src/sys; on armv7 without the Pi 5 modules
 make install     # .ko to /boot/modules, man pages to /usr/share/man/man4 (DESTDIR honoured); make uninstall (reruns kldxref on /boot/modules, KLDXREF= to override)
 make gpiocount   # tools/gpiocount: edge frequency and duty of a jumper-wired input pin through the stock gpioc(4) events, no scope or counter needed (FreeBSD)
 make wdograte    # tools/wdograte: WDOG countdown rate (ticks/s) from a "ticks ns" sysctl such as hw.rpiwdog.sample; make wdogpeek builds the test-only read-only module for boards where bcmwd holds the block (FreeBSD)

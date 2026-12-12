@@ -193,6 +193,36 @@ static const struct rpisocProfile rpisocProfiles[] = {
 		},
 		.auxSpiClockId = RPISOC_AUXSPI_CLOCK_CORE,
 	},
+	{
+		/*
+		 * Pi 2 Model B v1.1 (BCM2836, 32-bit: FreeBSD/armv7).  The
+		 * coefficients, the 19.2 MHz oscillator and the pins of the
+		 * I2C slave (i2c-slave-gpio18) are the board's device tree
+		 * [M: ofwdump on the board].  Power ids above 8 are not
+		 * tried here, so the vendor's list only.
+		 */
+		.board = RPISOC_BOARD_PI2,
+		.name = "Raspberry Pi 2 Model B",
+		.matchBy = RPISOC_MATCH_FDT,
+		.match = "raspberrypi,2-model-b",
+		.temp = {
+			.reg = 0x04,		/* TSENSSTAT */
+			.validMask = 1u << 10,
+			.codeMask = 0x3ff,
+			.slope = -538,
+			.offset = 407000,
+		},
+		.bscs = {
+			.busBase = RPISOC_BSCS_BUS,
+			.pin = { 18, 19, 20, 21 },
+		},
+		.powerIdMask = RPISOC_POWER_IDS_VENDOR,
+		.gpclk = {
+			.oscHz = RPISOC_GPCLK_OSC_2835,
+			.plldHz = RPISOC_GPCLK_PLLD_2835,
+		},
+		.auxSpiClockId = RPISOC_AUXSPI_CLOCK_CORE,
+	},
 };
 
 #define	RPISOC_NPROFILES	(sizeof(rpisocProfiles) / sizeof(rpisocProfiles[0]))

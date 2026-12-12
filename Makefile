@@ -5,7 +5,9 @@
 # FreeBSD sys/ tree for `make kcheck`; override with SYSDIR=.
 SYSDIR ?=	/usr/src/sys
 
-MODULES =	rpitemp rpifreq rpiwdog rpirng rpipower rpigio rpiclk rpibscs rpiauxspi rpipmic
+# The same split as driver/Makefile: the Pi 5 modules are arm64 only.
+PI5_MODULES !=	case `uname -p` in armv7) ;; *) echo rpifreq rpiwdog rpirng rpigio ;; esac
+MODULES =	rpitemp rpipower rpiclk rpibscs rpiauxspi rpipmic $(PI5_MODULES)
 
 # Install layout; DESTDIR is prepended to both (staging, packaging).
 KMODDIR ?=	/boot/modules
