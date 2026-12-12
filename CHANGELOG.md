@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 
 ### Tested
 
+- Pi 4, `gpiocount` without a jumper: builds with `-Werror`, accepts a free input (GPIO 27), reports `oneEdge` on the floating pin and restores its flags, refuses the UART pin 14 (exit 3).
 - Pi 4, watchdog countdown rate (patch 0003 check 2), armed with `watchdog -t 8` and read kernel-side through `tools/wdogpeek`: 62 500 ticks/s, not the 65 536 that `bcmwd` and `rpiwdog` assume, 3 of 3 runs, residual 0.3 ticks or less; a timeout runs about 4.9 % longer than requested. `watchdog -t 0` disarmed it every time, no reset. Drivers unchanged; the Pi 5 run is still open.
 - Pi 4, `rpibscs` read-only (#4): builds on the board, attach writes no register and changes no pin, block at `0xfe214000` and GPIO at `0xfe200000`, `regs` at the reset values (`CR` 0, `SLV` 0, `FR` `0x12`, `RSR` 0), GPIO8 to 11 and GPIO18 to 21 all `input` before and after, 20 of 20 load and unload cycles with nothing left behind, Wi-Fi up. The enabled path and the master-side checks are still open.
 - Pi 4, `tools/pwm-check.sh` in its default mode (#11): the pwm node is `disabled`, the script stops with exit 3 (`outcome=stopped`) and changes nothing; the three settings need an overlay that enables the node.
