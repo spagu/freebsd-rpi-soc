@@ -47,7 +47,8 @@ testDecode(void)
 			    RPIWDOG_CMD_DISARM);
 			CHECK(ticks == TICKS_SET);
 		} else if (interval < 20 || interval > 33) {
-			/* Below 1 ms (2^20 ns) or at/above 16 s. */
+			/* Below 1 ms (2^20 ns), or 2^34 ns (17.18 s) and up,
+			 * past the 16.77 s the 20-bit register holds. */
 			CHECK(rpiwdogCmdDecode(interval, &ticks) ==
 			    RPIWDOG_CMD_RANGE);
 			CHECK(ticks == TICKS_SET);
@@ -60,16 +61,16 @@ testDecode(void)
 	}
 
 	/* Exact values, rounded up. */
-	CHECK(rpiwdogCmdDecode(20, &ticks) == RPIWDOG_CMD_ARM && ticks == 69);
+	CHECK(rpiwdogCmdDecode(20, &ticks) == RPIWDOG_CMD_ARM && ticks == 66);
 	CHECK(rpiwdogCmdDecode(30, &ticks) == RPIWDOG_CMD_ARM &&
-	    ticks == 70369);
+	    ticks == 67109);
 	CHECK(rpiwdogCmdDecode(33, &ticks) == RPIWDOG_CMD_ARM &&
-	    ticks == 562950);
+	    ticks == 536871);
 
 	/* Bits above the low 8 are ignored. */
 	ticks = 0;
 	CHECK(rpiwdogCmdDecode(0xabcdee00 | 30, &ticks) == RPIWDOG_CMD_ARM &&
-	    ticks == 70369);
+	    ticks == 67109);
 	CHECK(rpiwdogCmdDecode(0x100, &ticks) == RPIWDOG_CMD_DISARM);
 }
 
@@ -80,9 +81,9 @@ testTicksToMs(void)
 	CHECK(rpiwdogTicksToMs(0) == 0);
 	CHECK(rpiwdogTicksToMs(66) == 1);
 	CHECK(rpiwdogTicksToMs(RPIWDOG_TICKS_PER_SEC) == 1000);
-	CHECK(rpiwdogTicksToMs(RPIWDOG_TICKS_MAX) == 15999);
+	CHECK(rpiwdogTicksToMs(RPIWDOG_TICKS_MAX) == 16777);
 	/* No 32-bit overflow in ticks * 1000. */
-	CHECK(rpiwdogTicksToMs(0xffffffffu) == 65535999);
+	CHECK(rpiwdogTicksToMs(0xffffffffu) == 68719476);
 }
 
 static void
@@ -91,8 +92,8 @@ testArm(void)
 
 	/* Other RSTC bits are kept, the WRCFG field is replaced. */
 	fillRegs(0x00000ff3, SENTINEL, 0);
-	rpiwdogHwArm(regs, 70369);
-	CHECK(regs[RPIWDOG_IDX(RPIWDOG_WDOG)] == (0x5a000000u | 70369));
+	rpiwdogHwArm(regs, 67109);
+	CHECK(regs[RPIWDOG_IDX(RPIWDOG_WDOG)] == (0x5a000000u | 67109));
 	CHECK(regs[RPIWDOG_IDX(RPIWDOG_RSTC)] ==
 	    (0x5a000000u | (0x00000ff3u & 0xffffffcfu) | 0x20u));
 	CHECK(regs[RPIWDOG_IDX(RPIWDOG_RSTS)] == SENTINEL);
