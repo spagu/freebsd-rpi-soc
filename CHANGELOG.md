@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 - `rpirng` on every board: on the Pi 4, Pi 3 B and Zero 2 W it registers the entropy source the stock `bcm2835_rng` driver leaves out, so random(4) uses the hardware generator on an unmodified kernel; on the Pi 2 B it reads the generator itself. `hw.rpirng.mode` shows which.
 - Pi 2 Model B v1.1 (BCM2836, FreeBSD armv7): board profile `raspberrypi,2-model-b` (device tree coefficients −538, 407000; power ids 0 to 8; 19.2 MHz oscillator) and `brcm,bcm2836-thermal` in `rpitemp`. `make modules` and `make install` leave out the Pi 5 modules on armv7.

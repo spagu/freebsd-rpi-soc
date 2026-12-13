@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="FreeBSD 15.1 arm64 and 15.2 armv7" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64%20%C2%B7%2015.2%20armv7-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
   <img alt="Raspberry Pi 2 Model B v1.1, 3 Model B, 4 Model B, 5 Model B and Zero 2 W" src="https://img.shields.io/badge/Raspberry%20Pi-2%20B%20v1.1%20%C2%B7%203%20B%20%C2%B7%204%20B%20%C2%B7%205%20B%20%C2%B7%20Zero%202%20W-C51A4A?style=flat-square&labelColor=1f2328&logo=raspberrypi&logoColor=white">
-  <img alt="Release 0.1.0" src="https://img.shields.io/badge/release-0.1.0-1A7F37?style=flat-square&labelColor=1f2328">
+  <img alt="Release 0.2.0" src="https://img.shields.io/badge/release-0.2.0-1A7F37?style=flat-square&labelColor=1f2328">
   <img alt="Host test coverage 100%" src="https://img.shields.io/badge/host%20coverage-100%25-1A7F37?style=flat-square&labelColor=1f2328">
   <img alt="Licence BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-6E7781?style=flat-square&labelColor=1f2328">
 </p>
