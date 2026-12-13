@@ -352,6 +352,9 @@ if [ -f "$S/spi.softwire" ]; then
 	esac
 fi
 if [ -f "$S/spi.mode.$m" ]; then c=$(cat "$S/spi.mode.$m"); fi
+# spi.badFirst: that many rw transfers answer ee before the right bytes
+n=$(cat "$S/spi.badFirst" 2>/dev/null || echo 0)
+if [ "$d" = rw ] && [ "$n" -gt 0 ]; then c=ee; echo $((n - 1)) >"$S/spi.badFirst"; fi
 [ ! -f "$S/spi.upper" ] || c=$(printf '%s\n' "$c" | tr a-f A-F)
 [ "$d" != rw ] || echo "$c"
 EOF2
@@ -363,6 +366,24 @@ EOF2
 stub gpioctl <<'EOF2'
 echo "gpioctl $*" >>"$S/calls"
 [ ! -f "$S/gpioctl.fail" ] || exit 1
+# -l -f DEV: the pin list in $S/gio.list; -f DEV PIN [LEVEL]: a pin of the
+# GIO bank as wlon-cycle.sh uses it.  A store of 0 to pin 28 takes the
+# network down (the chip is off), of 1 only the pin level moves.
+if [ "$1" = -l ] && [ "$2" = -f ]; then
+	cat "$S/gio.list" 2>/dev/null
+	exit 0
+fi
+if [ "$1" = -f ]; then
+	[ ! -f "$S/gio.readfail" ] || exit 1
+	if [ $# -eq 3 ]; then
+		cat "$S/gio.pin$3" 2>/dev/null || echo 0
+		exit 0
+	fi
+	[ ! -f "$S/gio.storefail" ] || exit 1
+	echo "$4" >"$S/gio.pin$3"
+	[ "$3 $4" != "28 0" ] || rm -f "$S/net.up"
+	exit 0
+fi
 if [ "$1" = -c ]; then
 	pin=$2
 	shift 2
@@ -487,6 +508,8 @@ setFlagTo() { printf '%s\n' "$2" >"$STUB_STATE/$1"; }
 markFail() { : >"$STUB_STATE/$1/$2"; }
 failNthLoad() { printf '%s\n' "$2" >"$STUB_STATE/kfail/load.$1"; }
 markLoaded() { : >"$STUB_STATE/loaded/$1"; }
+# markLoadedBuiltin: rpigio is loaded as far as kldstat -q -m can tell.
+markLoadedBuiltin() { mkdir -p "$STUB_STATE/builtin"; : >"$STUB_STATE/builtin/rpigio"; }
 # setCounts LINE...: the result lines gpiocount prints, one per measurement.
 setCounts() { printf '%s\n' "$@" >"$STUB_STATE/gpiocount.seq"; }
 

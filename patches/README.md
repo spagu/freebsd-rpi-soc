@@ -17,6 +17,7 @@ patch -p1    < 0001-bcm2835-wdog-export-register-code.patch
 | `0004-bcm2835-clkman-bcm2711-plld.patch` | `bcm2835_clkman.c` | ready for review |
 | `0005-bcm2835-rng-register-source.patch` | `bcm2835_rng.c` | ready for review |
 | `0006-bcm2835-rng-register-source-after-0002.patch` | `bcm2835_rng.c` | the change of 0005 on top of 0002; ready for review |
+| `0007-bcm2835-pwm-detach-leave-foreign-block.patch` | `bcm2835_pwm.c` | ready for review |
 
 0001, 0002 and 0003 apply to the FreeBSD 15.1 tree alone and in this order, without offset or fuzz **[M]**. 0004 applies alone. 0005 is a bug fix of its own for the plain tree. After 0002 use 0006 in its place: 0001, 0002 and 0006 apply in this order without offset or fuzz **[M]**.
 
@@ -55,6 +56,10 @@ Without `random_source_register()` random(4) drops everything the driver reads (
 ## 0006: the same after 0002
 
 0002 moves the attach code, so 0005 does not apply cleanly beside it. 0006 makes the same change in the functions 0002 adds, which covers the attachment without a device tree as well. Use either 0005 alone, or 0002 and 0006. Run as a module on a Pi 5, through the attachment without a device tree: the source is listed, the harvest mask has the Broadcom bit, and both are gone after detach **[M]**.
+
+## 0007: bcm2835_pwm detach leaves a block it never started
+
+`bcm_pwm_detach()` always writes `CTL = 0` and stops the PWM clock. On a Pi 3 B the firmware plays the 3.5 mm jack through the same block and sets `CTL` to `0x0000a1a1` and the clock once, at the first tone **[M]**. Loading `bcm283x_pwm` and unloading it afterwards, with no mode set, leaves `CTL` 0 and the clock stopped; the next stream to the jack gets `EAGAIN` on write and GPIO40 and 41 show no edges until a restart **[M]**. `CTL = 0xa1a1` together with the clock at 100 MHz restores it, either alone does not **[M]**. The patch stops the block at detach only when a mode is not 0. With it a tone, a load and unload and a second tone play for their real time with edges on both pins **[M]**. After a mode was set, unloading still silences the jack. Loading and unloading before the first tone is harmless without the patch, the firmware sets the block up itself **[M]**.
 
 ## Verification
 

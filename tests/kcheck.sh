@@ -53,12 +53,13 @@ for f in common/rpisoc_board common/rpisoc_gencmd common/rpisoc_fwtext common/rp
     ../tools/softwire/softwire_pull ../tools/softwire/softwire_mirror \
     ../tools/softwire/softwire_i2c ../tools/softwire/softwire_args \
     ../tools/softwire/softwire_text ../tools/softwire/softwire \
-    ../tools/softwire/softwire_run ../tools/softwire/softwire_sysctl; do
+    ../tools/softwire/softwire_run ../tools/softwire/softwire_sysctl \
+    ../tools/pciedump_regs ../tools/pciepeek/pciepeek; do
 	# shellcheck disable=SC2086
 	$cc $opts -D_KERNEL -DKLD_MODULE -nostdinc -ffreestanding -fsyntax-only \
 	    -std=gnu17 -Werror -Wall -Wstrict-prototypes -Wmissing-prototypes \
 	    -Wundef -Wno-pointer-sign -I"$build" -I"$sysdir" \
-	    -I"$drv/common" -I"$drv/$(dirname "$f")" -I"$drv/rpibscs" \
+	    -I"$drv/common" -I"$drv/$(dirname "$f")" -I"$drv/rpibscs" -I"$drv/../tools" \
 	    -include opt_global.h "$drv/$f.c" || { echo "kcheck: FAIL $f.c" >&2; fail=1; }
 done
 [ $fail -eq 0 ] && echo "kcheck: ok"

@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 11, 2026
+.Dd December 13, 2026
 .Dt RPIGIO 4
 .Os
 .Sh NAME
@@ -35,7 +35,7 @@ reach the two on-board lines in that bank through
 .Bl -column "Pin" "WL_ON" "Used for" -offset indent
 .It Em Pin Ta Em Name Ta Em Capability
 .It 20 Ta PWR_GPIO Ta input (power button), never written
-.It 28 Ta WL_ON Ta output
+.It 28 Ta WL_ON Ta output (power of the Wi-Fi chip)
 .It 29 Ta BT_ON Ta input or output
 .El
 .Pp
@@ -52,6 +52,23 @@ The switch succeeds only if that bit is now clear and no other bit of the
 word changed; otherwise it fails like a failed store.
 No other direction bit is ever written, and an output is never put back to
 an input.
+.Pp
+WL_ON is the power line of the Wi-Fi chip.
+In use mode,
+.Dq gpioctl -f /dev/gpiocN 28 0
+switches the chip off: the network goes down at once and the driver of the
+chip reports failed accesses, while this driver stays
+.Dq attached
+and the pin reads 0.
+After
+.Dq gpioctl -f /dev/gpiocN 28 1
+the chip starts cold, but the Wi-Fi driver does not notice: destroy the
+wlan interface, unload the Wi-Fi driver module, load it again and create the
+interface again.
+The board does not need a restart.
+.Pa tools/wlon-cycle.sh
+in the source tree does the whole sequence detached from the terminal, with a
+restart of the board as a fallback.
 .Pp
 Booted through UEFI and ACPI, the kernel attaches nothing to this block.
 .Nm

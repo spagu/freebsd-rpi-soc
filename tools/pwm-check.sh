@@ -28,10 +28,12 @@
 #
 # -n prints the commands and changes nothing (no root, no board needed).
 #
-# WARNING: kldunload of the PWM module writes CTL=0 (bcm_pwm_detach, then
-# bcm_pwm_reconf) [R], which may stop sound on the 3.5 mm jack that the
-# firmware drives through the same block [U].  Stop audio first; the script
-# unloads the modules at the end, as everything it loads.
+# WARNING: kldunload of the PWM module writes CTL=0 and stops the PWM clock
+# (bcm_pwm_detach, then bcm_pwm_reconf) [R], which silences the 3.5 mm jack
+# that the firmware drives through the same block, until the next restart
+# [M, Pi 3 B; patches/0007 makes the unload leave a block it never started
+# alone].  Stop audio first; the script unloads the modules at the end, as
+# everything it loads.
 #
 # Steps:
 #   1 node    the pwm node's status through ofwdump (RPISOC_PWM_NODE, default

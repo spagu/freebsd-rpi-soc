@@ -18,6 +18,8 @@ opt_*.h
 /tools/vcprop
 /tools/wdograte
 /tools/gpiocount
+/tools/efitime
+/tools/pciedump
 
 # Compiled device tree overlays
 *.dtbo

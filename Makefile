@@ -18,7 +18,7 @@ INSTALL ?=	install
 # DTC is FreeBSD's dtc(1) or the device-tree-compiler one; both take -@.
 DTC ?=		dtc
 OVERLAYDIR ?=	/boot/efi/overlays
-OVERLAYS =	overlays/rpi-spi1-spigen.dtbo
+OVERLAYS =	overlays/rpi-spi1-spigen.dtbo overlays/rpi-spi1-spigen3.dtbo
 
 # Userland probe of /dev/vcio (tools/vcprop.c); runs as root on a board
 # with the firmware mailbox, builds anywhere with a C compiler.
@@ -38,6 +38,13 @@ WDOGRATE_SRCS =	tools/wdograte.c tools/wdograte_fit.c
 # pin through gpioc(4); needs FreeBSD's <sys/gpio.h>.
 GPIOCOUNT_SRCS =	tools/gpiocount.c tools/gpiocount_calc.c
 
+# Userland PCIe controller dump (tools/pciedump.c): decodes the register words of the
+# test-only module tools/pciepeek; FreeBSD only (kenv, sysctl).
+PCIEDUMP_SRCS =	tools/pciedump.c tools/pciedump_decode.c tools/pciedump_regs.c
+
+# Userland RTC read (tools/efitime.c): the clock through the firmware's GetTime, FreeBSD only.
+EFITIME_SRCS =	tools/efitime.c tools/efitime_calc.c
+
 # Rebuilds linker.hints after uninstall; skipped when it is not on PATH.
 KLDXREF ?=	kldxref
 
@@ -54,6 +61,9 @@ help:
 	@echo "make vcprop         build tools/vcprop, a read-only firmware property probe through /dev/vcio, also gencmd"
 	@echo "make wdograte       build tools/wdograte, the WDOG countdown rate from a \"ticks ns\" sysctl"
 	@echo "make gpiocount     build tools/gpiocount: edge frequency and duty on a jumper-wired input pin, or -s: the output pin itself sampled, through gpioc(4) (FreeBSD)"
+	@echo "make efitime        build tools/efitime: read the real-time clock now through /dev/efi (GetTime) next to the system clock (FreeBSD)"
+	@echo "make pciedump      build tools/pciedump: link, windows and unknowns of the Pi 5 PCIe controllers from the words of tools/pciepeek (FreeBSD; Pi 5 only)"
+	@echo "make pciepeek      build the test-only tools/pciepeek/pciepeek.ko (FreeBSD; not installed): the PCIe registers the firmware itself reads, as device memory"
 	@echo "make wdogpeek       build the test-only tools/wdogpeek.ko (FreeBSD; not installed): read-only WDOG sample where bcmwd holds the block"
 	@echo "make softwire      build the test-only tools/softwire/softwire.ko (FreeBSD; not installed): jumper wires replaced by the internal pulls, an SPI mirror and an I2C master"
 	@echo "make man-lint      mandoc -T lint -W warning on man/*.4"
@@ -102,8 +112,9 @@ uninstall:
 
 overlays: $(OVERLAYS)
 
-overlays/rpi-spi1-spigen.dtbo: overlays/rpi-spi1-spigen.dts
-	$(DTC) -@ -I dts -O dtb -o $@ overlays/rpi-spi1-spigen.dts
+.SUFFIXES: .dts .dtbo
+.dts.dtbo:
+	$(DTC) -@ -I dts -O dtb -o $@ $<
 
 install-overlays: overlays
 	$(INSTALL) -d "$(DESTDIR)$(OVERLAYDIR)"
@@ -127,6 +138,19 @@ gpiocount: tools/gpiocount
 tools/gpiocount: $(GPIOCOUNT_SRCS) tools/gpiocount_calc.h
 	$(CC) -O2 -Wall -Wextra -Werror -Itools -o $@ $(GPIOCOUNT_SRCS)
 
+efitime: tools/efitime
+
+tools/efitime: $(EFITIME_SRCS) tools/efitime_calc.h
+	$(CC) -O2 -Wall -Wextra -Werror -Itools -o $@ $(EFITIME_SRCS)
+
+pciedump: tools/pciedump
+
+tools/pciedump: $(PCIEDUMP_SRCS) tools/pciedump_decode.h tools/pciedump_regs.h
+	$(CC) -O2 -Wall -Wextra -Werror -Itools -o $@ $(PCIEDUMP_SRCS)
+
+pciepeek:
+	cd tools/pciepeek && $(MAKE)
+
 wdogpeek:
 	cd tools/wdogpeek && $(MAKE)
 
@@ -137,7 +161,8 @@ man-lint:
 	mandoc -T lint -W warning man/*.4
 
 clean:
-	rm -f tools/vcprop tools/wdograte tools/gpiocount $(OVERLAYS)
+	rm -f tools/vcprop tools/wdograte tools/gpiocount tools/efitime tools/pciedump $(OVERLAYS)
+	-cd tools/pciepeek && $(MAKE) clean
 	-cd tools/wdogpeek && $(MAKE) clean
 	-cd tools/softwire && $(MAKE) clean
 	cd tests && $(MAKE) clean
@@ -145,4 +170,4 @@ clean:
 
 .PHONY: help test shellcheck coverage kcheck modules install uninstall \
 	overlays install-overlays vcprop \
-	wdograte gpiocount wdogpeek softwire man-lint clean
+	wdograte gpiocount efitime pciedump pciepeek wdogpeek softwire man-lint clean

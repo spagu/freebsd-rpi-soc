@@ -84,7 +84,7 @@ case_ax_dry_run() {
 case_ax_usage_and_root() {
 	runTool auxspi-loop.sh --bogus
 	expectRc 2
-	expectOut 'usage: auxspi-loop.sh \[-n\] \[-w | -s\] \[-a\]'
+	expectOut 'usage: auxspi-loop.sh \[-n\] \[-w | -s\] \[-a\] \[-c\]'
 	RPISOC_CYCLES=0 runTool auxspi-loop.sh
 	expectRc 2
 	axBase
@@ -310,7 +310,7 @@ case_ax_softwire_pass() {
 	expectOut 'STEP echo-m0-n1 PASS mode=0 bytes=1'
 	expectOut 'STEP echo-m3-n64 PASS mode=3 bytes=64'
 	expectOut 'STEP unloadSoftwire PASS'
-	expectOut 'softWire=1 mirrorChanges=680 mirrorWorstNs=2500 slowHz=31000'
+	expectOut 'softWire=1 mirrorChanges=680 mirrorWorstNs=2500 mirrorRetries=0 slowHz=31000'
 	expectCall 'sysctl hw.softwire.mirror=20 19 2000'
 	expectCall 'sysctl hw.softwire.mirror=stop'
 	expectCall 'spi -A -d rw -f .*spigen0 -m 2 -s 31000 -c 1'
@@ -343,6 +343,44 @@ case_ax_softwire_wrong_bytes() {
 	expectRc 1
 	expectOut "STEP echo-m1-n1 FAIL mode=1 bytes=1 want='a5' got='00'"
 	expectOut 'STEP echo-m0-n1 PASS'
+}
+
+# axMirrorWorst NS: the slowest pass the mirror reports.
+axMirrorWorst() {
+	echo "state=done src=20 dst=19 changes=40 loops=9000 worstNs=$1 meanNs=800 changeWorstNs=$1" >"$STUB_STATE/softwire.done"
+}
+
+# Half a bit at 31 kHz is 16129 ns: wrong bytes count at once when the mirror
+# was in time, and only after five tries when it was late.
+case_ax_softwire_late_mirror_repeats() {
+	axSoft
+	axMirrorWorst 16200
+	echo 2 >"$STUB_STATE/spi.badFirst"
+	runTool auxspi-loop.sh -s
+	expectRc 0
+	expectOut 'STEP echo-m0-n1 PASS mode=0 bytes=1 tries=3 (mirror late)'
+	expectOut 'mirrorRetries=2'
+}
+
+case_ax_softwire_late_mirror_gives_up() {
+	axSoft
+	axMirrorWorst 16200
+	echo 5 >"$STUB_STATE/spi.badFirst"
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut "STEP echo-m0-n1 FAIL mode=0 bytes=1 want='a5' got='ee' tries=5 (mirror late)"
+	expectOut 'STEP echo-m0-n4 PASS'
+	expectOut 'mirrorRetries=4'
+}
+
+case_ax_softwire_mirror_in_time_no_repeat() {
+	axSoft
+	axMirrorWorst 16129
+	echo 1 >"$STUB_STATE/spi.badFirst"
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut "STEP echo-m0-n1 FAIL mode=0 bytes=1 want='a5' got='ee'"
+	expectOut 'mirrorRetries=0'
 }
 
 case_ax_softwire_report_unusable() {
@@ -400,4 +438,106 @@ case_ax_softwire_stopped_early_stops_mirror() {
 	expectRc 1
 	expect "mirror stopped on exit" sh -c "grep -q 'hw.softwire.mirror=stop' '$STUB_STATE/calls'"
 	expectClean
+}
+
+# ---- -c: the three chip selects ------------------------------------------------
+
+# axCs [soft|wire]: six pins on alt4 and the three spigen nodes of the overlay.
+axCs() {
+	axBase
+	case "${1:-}" in
+	soft) setFlag spi.softwire; setOid hw.softwire.mirror "state=idle" ;;
+	wire) setFlag spi.pullaware ;;
+	esac
+	for p in 16 17; do setOid $axPin.$p.function alt4; done
+	: >"$work/spigen0.0"
+	: >"$work/spigen0.1"
+	: >"$work/spigen0.2"
+	export RPISOC_SPIGEN="$work/spigen0.0"
+}
+
+# axEdges E18 E17 E16 ...: the events gpiocount reports, in turn.
+axEdges() {
+	for e in "$@"; do
+		printf 'gpiocount pin=4 mode=sample status=ok events=%s rising=0 falling=0\n' "$e"
+	done
+}
+
+case_ax_cs_pass() {
+	axCs soft
+	setCounts "$(axEdges 5000 0 0 0 5000 0 0 0 5000)"
+	runTool auxspi-loop.sh -s -c
+	expectRc 0
+	expectOut 'STEP cs0-edges PASS .*spigen0.0 events: GPIO18=5000 GPIO17=0 GPIO16=0 at 31000 Hz'
+	expectOut 'STEP cs1-edges PASS .*spigen0.1 events: GPIO18=0 GPIO17=5000 GPIO16=0'
+	expectOut 'STEP cs2-edges PASS .*spigen0.2 events: GPIO18=0 GPIO17=0 GPIO16=5000'
+	expectOut 'STEP cs2-m3-n5 PASS mode=3 bytes=5'
+	expectCall 'spi -A -d w -f .*spigen0.2 -m 0 -s 31000 -c 64'
+	expectCall 'spi -A -d rw -f .*spigen0.1 -m 1 -s 31000 -c 5'
+	expectCall 'gpiocount -s -x 31000 -f /dev/gpioc0 -t 3 -e both 16'
+	expectCall 'sysctl -n dev.gpio.0.pin.16.function'
+	expectClean
+}
+
+case_ax_cs_wired_echo() {
+	axCs
+	setCounts "$(axEdges 5000 0 0 0 5000 0 0 0 5000)"
+	runTool auxspi-loop.sh -c
+	expectRc 0
+	expectOut 'STEP cs1-m2-n5 PASS mode=2 bytes=5'
+	expectCall 'spi -A -d rw -f .*spigen0.1 -m 2 -s 1000000 -c 5'
+}
+
+case_ax_cs_nowire_no_echo() {
+	axCs wire
+	setCounts "$(axEdges 5000 0 0 0 5000 0 0 0 5000)"
+	runTool auxspi-loop.sh -w -c
+	expectRc 0
+	expectOut 'STEP cs1-edges PASS'
+	expectNoOut 'cs1-m'
+}
+
+case_ax_cs_edges_on_the_wrong_pin() {
+	axCs soft
+	setCounts "$(axEdges 5000 0 0 0 0 5000 0 0 5000)"
+	runTool auxspi-loop.sh -s -c
+	expectRc 1
+	expectOut 'STEP cs0-edges PASS'
+	expectOut 'STEP cs1-edges FAIL .*GPIO18=0 GPIO17=0 GPIO16=5000 at 31000 Hz; GPIO17 .own. has no edges; GPIO16 .not selected. has edges;'
+	expectOut 'STEP cs2-edges PASS'
+}
+
+case_ax_cs_measurement_fails() {
+	axCs soft
+	setCounts FAIL
+	runTool auxspi-loop.sh -s -c
+	expectRc 1
+	expectOut 'STEP cs0-edges FAIL .*GPIO18 unreadable;'
+}
+
+case_ax_cs_device_missing() {
+	axCs soft
+	rm -f "$work/spigen0.2"
+	setCounts "$(axEdges 5000 0 0 0 5000 0)"
+	runTool auxspi-loop.sh -s -c
+	expectRc 1
+	expectOut 'STEP cs2-edges FAIL no device .*spigen0.2: use the overlay with three'
+	expectOut 'STEP cs1-edges PASS'
+}
+
+case_ax_cs_pin_not_alt4() {
+	axCs soft
+	setOid $axPin.16.function in
+	runTool auxspi-loop.sh -s -c
+	expectRc 3
+	expectOut "GPIO16 reads 'in'"
+}
+
+case_ax_cs_dry_run() {
+	runTool auxspi-loop.sh -n -s -c
+	expectRc 0
+	expectOut '^DRY sysctl -n dev.gpio.0.pin.{16,17,18,19,20,21}.function'
+	expectOut '^DRY per chip select N of 0 1 2: spi -m 0 -s <31000 50000>'
+	expectOut '^DRY per chip select N, modes 0 to 3: echo "<5 bytes>"'
+	expect "no stub called" sh -c "[ ! -s '$STUB_STATE/calls' ]"
 }

@@ -23,13 +23,13 @@ The modules load into the stock GENERIC kernel; no kernel rebuild is needed. The
 | `rpigio` | Wi-Fi and Bluetooth power pins | works | n/a | n/a | n/a | n/a |
 | `rpipower` | power domains, under-voltage flags | n/a | works, no flags | works | works | works |
 | `rpiclk` | clock output on a header pin | n/a | works | works | works | works |
-| `rpiauxspi` | second SPI bus (SPI1) | n/a | works | works | not tested | works |
-| `rpibscs` | the board as an I2C slave | n/a | works | works | loads, transfers not tested | works |
+| `rpiauxspi` | second SPI bus (SPI1) | n/a | works | works | works | works |
+| `rpibscs` | the board as an I2C slave | n/a | works | works | works | works |
 | `rpipmic` | PMIC temperature and ADC | n/a | not tested with a PMIC bus | n/a | n/a | n/a |
 
 On the Pi 4, Zero 2 W and Pi 3 B the stock `bcm2835_rng` driver reads the hardware generator, but the kernel does not use its data ([why, and a patch](docs/modules.md#the-stock-rng-driver-feeds-nothing)). Loading `rpirng` turns it on.
 
-The stock PWM driver (`bcm283x_pwm`) works on the Zero 2 W, Pi 3 B and Pi 2 B after `dtoverlay=pwm`. On the Pi 4 it runs at 1.5 times the frequency asked for ([details](docs/modules.md#pwm-on-the-header-with-the-stock-driver)).
+The stock PWM driver (`bcm283x_pwm`) works on the Zero 2 W, Pi 3 B and Pi 2 B after `dtoverlay=pwm`. On the Pi 4 it runs at 1.5 times the frequency asked for. On the Pi 3 B, unloading it after a sound has played on the 3.5 mm jack silences the jack until the next restart ([details and patches](docs/modules.md#pwm-on-the-header-with-the-stock-driver)).
 
 ## Install
 
@@ -58,7 +58,7 @@ Each module has a manual page (`man rpitemp`).
 | `rpigio` | gpio(4) with `WL_ON` (pin 28) and `BT_ON` (pin 29) as outputs; writes only with the loader tunable `hw.rpigio.write=1` |
 | `rpipower` | `dev.rpipower.0.domain.*`: state of the power domains; switching only with the loader tunable `hw.rpipower.allow_control=1`, and the firmware refuses most domains. `dev.rpipower.0.throttled.*`: under-voltage, frequency cap, throttling and temperature limit, now and since boot; the Pi 4 firmware does not provide them |
 | `rpiclk` | `dev.rpiclk.0.gp0` to `gp2` with `.source`, `.mash`, `.rate`, `.enable`; writes only with the loader tunable `hw.rpiclk.allow_control=1` |
-| `rpiauxspi` | spibus(4) on SPI1 and SPI2. Set the pins to `alt4` first (`sysctl dev.gpio.0.pin.21.function=alt4`, the same for 18 to 20). For `/dev/spigen*` on SPI1 run `make overlays install-overlays` and add `dtoverlay=rpi-spi1-spigen` to `config.txt`; the overlay takes the I2S pins |
+| `rpiauxspi` | spibus(4) on SPI1 and SPI2. Set the pins to `alt4` first (`sysctl dev.gpio.0.pin.21.function=alt4`, the same for 18 to 20). For `/dev/spigen*` on SPI1 run `make overlays install-overlays` and add `dtoverlay=rpi-spi1-spigen` to `config.txt` for chip select 0, or `dtoverlay=rpi-spi1-spigen3` for chip selects 0, 1 and 2 (GPIO18, 17 and 16). Both overlays take the I2S pins |
 | `rpibscs` | `/dev/rpibscs0`: read what the I2C master wrote, write what it reads. Off until `hw.rpibscs.enable=1` |
 | `rpipmic` | `dev.rpipmic.0.{temperature,tempRaw,an0,an1}`, read only. Off until `hw.rpipmic.enable=1`; needs an I2C controller enabled in `config.txt` |
 
@@ -81,7 +81,9 @@ sysctl dev.rpiclk.0.gp0.enable=1
 | `make vcprop` | `tools/vcprop`: asks the firmware, read only, for the board serial number, MAC address, revision and customer OTP, and sends read-only commands such as `vcprop gencmd get_throttled`. `vcprop -l` lists the tags. The Pi 4 firmware does not answer `gencmd` |
 | `make gpiocount` | `tools/gpiocount`: frequency and duty cycle of a pin without a scope: `gpiocount -s 4` |
 | `make wdograte` | `tools/wdograte`: rate of the watchdog countdown |
-| `tools/clk-pin.sh`, `pwm-check.sh`, `auxspi-loop.sh`, `bscs-loop.sh`, `rtc-check.sh`, `nvme-check.sh`, `gencmd-check.sh` | tests on the board; `-n` prints the commands only ([list](docs/modules.md#on-board-test-scripts)) |
+| `make efitime` | `tools/efitime`: reads the Pi 5's real-time clock and shows it next to the system time |
+| `make pciepeek pciedump` | `tools/pciedump`: link state, speed and address windows of the Pi 5's PCIe controllers, read only. Load `tools/pciepeek/pciepeek.ko` first. For developers, not installed |
+| `tools/clk-pin.sh`, `pwm-check.sh`, `auxspi-loop.sh`, `bscs-loop.sh`, `rtc-check.sh`, `nvme-check.sh`, `gencmd-check.sh`, `wlon-cycle.sh` | tests on the board; `-n` prints the commands only ([list](docs/modules.md#on-board-test-scripts)) |
 
 ## Development
 

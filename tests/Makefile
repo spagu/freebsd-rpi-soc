@@ -21,6 +21,8 @@
 #   test_fwtext      driver/common/rpisoc_fwtext.c (measure_temp, pmic_read_adc)
 #   test_wdograte    tools/wdograte_fit.c (WDOG countdown fit)
 #   test_gpiocount   tools/gpiocount_calc.c (edge frequency, duty, pin rules)
+#   test_efitime     tools/efitime_calc.c (EFI time fields to epoch)
+#   test_pciedump    tools/pciedump_regs.c, pciedump_decode.c (PCIe controller dump)
 #   test_softwire    tools/softwire/softwire_{pull,mirror,i2c,args,text}.c (pull
 #                    sequences, mirror loop, bit-banged I2C against a slave model)
 #
@@ -38,7 +40,7 @@ TESTS =		test_board test_temp test_freq_prop test_freq_levels \
 		test_freq_mbox test_wdog test_rng test_power_dom test_power_prop \
 		test_gio test_clk test_bscs test_auxspi test_pmic test_vcprop test_vcgencmd \
 		test_fwtext \
-		test_wdograte test_gpiocount test_softwire
+		test_wdograte test_gpiocount test_efitime test_pciedump test_softwire
 
 all: test
 
@@ -97,6 +99,12 @@ test_wdograte: test_wdograte.c check.h $(T)/wdograte_fit.c $(T)/wdograte_fit.h
 test_gpiocount: test_gpiocount.c check.h $(T)/gpiocount_calc.c $(T)/gpiocount_calc.h
 	$(CC) $(TESTFLAGS) -I$(T) -o $@ test_gpiocount.c $(T)/gpiocount_calc.c -lm
 
+test_efitime: test_efitime.c check.h $(T)/efitime_calc.c $(T)/efitime_calc.h
+	$(CC) $(TESTFLAGS) -I$(T) -o $@ test_efitime.c $(T)/efitime_calc.c
+
+test_pciedump: test_pciedump.c check.h $(T)/pciedump_regs.c $(T)/pciedump_regs.h $(T)/pciedump_decode.c $(T)/pciedump_decode.h
+	$(CC) $(TESTFLAGS) -I$(T) -o $@ test_pciedump.c $(T)/pciedump_regs.c $(T)/pciedump_decode.c
+
 SOFTWIRE_SRCS =	$(W)/softwire_pull.c $(W)/softwire_mirror.c $(W)/softwire_i2c.c \
 		$(W)/softwire_args.c $(W)/softwire_text.c $(D)/rpibscs/rpibscs_pin.c
 SOFTWIRE_HDRS =	$(W)/softwire_pull.h $(W)/softwire_mirror.h $(W)/softwire_i2c.h \
@@ -125,6 +133,8 @@ test: $(TESTS)
 	./test_fwtext
 	./test_wdograte
 	./test_gpiocount
+	./test_efitime
+	./test_pciedump
 	./test_softwire
 
 coverage: test
@@ -154,6 +164,9 @@ coverage: test
 	sh coverage.sh test_fwtext rpisoc_fwtext
 	sh coverage.sh test_wdograte wdograte_fit
 	sh coverage.sh test_gpiocount gpiocount_calc
+	sh coverage.sh test_efitime efitime_calc
+	sh coverage.sh test_pciedump pciedump_regs
+	sh coverage.sh test_pciedump pciedump_decode
 	sh coverage.sh test_softwire softwire_pull
 	sh coverage.sh test_softwire softwire_mirror
 	sh coverage.sh test_softwire softwire_i2c

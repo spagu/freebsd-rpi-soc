@@ -235,6 +235,9 @@
 #     mirror stopped on an early exit          ax_softwire_pass, ax_softwire_options,
 #                                              ax_softwire_without_mirror_no_echo,
 #                                              ax_softwire_wrong_bytes,
+#                                              ax_softwire_late_mirror_repeats,
+#                                              ax_softwire_late_mirror_gives_up,
+#                                              ax_softwire_mirror_in_time_no_repeat,
 #                                              ax_softwire_report_unusable,
 #                                              ax_softwire_load_fails,
 #                                              ax_softwire_unload_fails,
@@ -350,6 +353,24 @@
 #     no summary line                          nv_read_pass, nv_read_min_speed,
 #                                              nv_read_needs_owner_and_node,
 #                                              nv_read_dd_fails_or_no_summary
+#
+# tools/wlon-cycle.sh
+#   dry run, usage, bad seconds, not root      wc_dry_run, wc_usage_and_root
+#   launcher: both jobs started, old logs and
+#     net-ok removed                           wc_launch_starts_both_jobs
+#   not a Pi 5, rpigio loaded, gateway down,
+#     a job still running (dead-man, run)      wc_launch_refused
+#   stale pid file, a daemon fails (first,
+#     second), directory cannot be made        wc_launch_stale_pid_file_and_daemon_failure
+#   dead-man: net-ok, gateway answers, restart wc_deadman
+#   run: pass, module and country override     wc_run_pass,
+#                                              wc_run_country_and_module_overrides
+#   second recovery, network stays down        wc_run_second_recovery,
+#                                              wc_run_network_stays_down
+#   rpigio loaded, kldload fails, no WL_ON
+#     node (name, unit), pin not 1, unreadable wc_run_refusals
+#   rpigio state unreadable                    wc_run_unreadable_state
+#   other gpioc nodes, no device directory     wc_run_skips_other_nodes
 #
 # Makefile install / uninstall (stub module Makefiles and kldxref)
 #   KMODDIR created before the module loop     mk_install_creates_kmoddir

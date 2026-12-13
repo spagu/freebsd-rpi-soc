@@ -3,13 +3,15 @@
  *
  * What the base tree has [M]: the spi1 node is disabled, has
  * #address-cells = 1, #size-cells = 0, no pinctrl-0 and no child; the pin
- * group spi1-gpio16 (label spi1_gpio16) lists GPIO16 to 21 on function 3
- * (alt4).  FreeBSD's gpio driver applies the pinctrl-0 of every node whose
- * status is okay when it attaches [R: sys/dev/fdt/fdt_pinctrl.c], so
- * pointing spi1 at the group is what puts the pins on alt4.
+ * group with the label spi1_gpio16 lists GPIO16 to 21 on function 3
+ * (alt4).  The node itself is called spi1-gpio16 or spi1_gpio16, depending
+ * on the firmware release, so the overlay uses the label, which both have.
+ * FreeBSD's gpio driver applies the pinctrl-0 of every node whose status is
+ * okay when it attaches [R: sys/dev/fdt/fdt_pinctrl.c], so pointing spi1 at
+ * the group is what puts the pins on alt4.
  *
  * This overlay
- *   1. narrows spi1-gpio16 to GPIO18 to 21 (SCLK 21, MOSI 20, MISO 19,
+ *   1. narrows that group to GPIO18 to 21 (SCLK 21, MOSI 20, MISO 19,
  *      CE0 18), so GPIO16 and 17 stay as they are,
  *   2. sets spi1 okay and gives it pinctrl-0 = that group,
  *   3. adds a spigen child on chip select 0; "freebsd,spigen" is the
@@ -27,7 +29,7 @@
 
 / {
 	fragment@0 {
-		target-path = "/soc/gpio@7e200000/spi1-gpio16";
+		target = <&spi1_gpio16>;
 		__overlay__ {
 			brcm,pins = <18 19 20 21>;
 			brcm,function = <3>;	/* alt4 */

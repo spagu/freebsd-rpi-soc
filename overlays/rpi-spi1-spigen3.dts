@@ -1,0 +1,64 @@
+/*
+ * SPI1 (auxiliary SPI, spi@7e215080) as three spigen(4) devices, one per
+ * chip select: CE0 on GPIO18, CE1 on GPIO17, CE2 on GPIO16.
+ *
+ * Same as rpi-spi1-spigen.dts, which stays the overlay for chip select 0
+ * alone and leaves GPIO16 and 17 as they are.  This one takes GPIO16 to 21
+ * (SCLK 21, MOSI 20, MISO 19, CE0 18, CE1 17, CE2 16), the whole pin group
+ * spi1_gpio16 (a label) of the base tree on function 3 (alt4), and adds spigen
+ * children on chip selects 0, 1 and 2 ("freebsd,spigen", reg is the chip
+ * select [R: sys/dev/spibus/ofw_spibus.c]).  An overlay cannot do both
+ * jobs with one parameter: a property of a fragment cannot change its
+ * number of cells, and the pin list must differ in length.
+ *
+ * Do not enable both overlays.  GPIO18 to 21 are also the I2S/PCM pins.
+ *
+ * Use: dtoverlay=rpi-spi1-spigen3 in config.txt, the .dtbo in /overlays on
+ * the FAT partition (make overlays, make install-overlays).  The devices
+ * are spigen<spibus>.0, .1 and .2.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target = <&spi1_gpio16>;
+		__overlay__ {
+			brcm,pins = <16 17 18 19 20 21>;
+			brcm,function = <3>;	/* alt4 */
+		};
+	};
+
+	fragment@1 {
+		target-path = "/soc/spi@7e215080";
+		__overlay__ {
+			status = "okay";
+			pinctrl-names = "default";
+			pinctrl-0 = <&spi1_gpio16>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			spigen@0 {
+				compatible = "freebsd,spigen";
+				reg = <0>;
+				spi-max-frequency = <1000000>;
+				status = "okay";
+			};
+
+			spigen@1 {
+				compatible = "freebsd,spigen";
+				reg = <1>;
+				spi-max-frequency = <1000000>;
+				status = "okay";
+			};
+
+			spigen@2 {
+				compatible = "freebsd,spigen";
+				reg = <2>;
+				spi-max-frequency = <1000000>;
+				status = "okay";
+			};
+		};
+	};
+};

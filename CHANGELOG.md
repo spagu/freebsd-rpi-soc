@@ -8,17 +8,25 @@ All notable changes to this project will be documented in this file.
 - `tools/softwire` (`make softwire`): a test-only module that stands in for jumper wires with the internal pull resistors, as a copy of one pin to another and as an I2C master.
 - `tools/auxspi-loop.sh -s` (#3): SPI1 loop-back without a wire, every byte compared in modes 0 to 3.
 - `tools/bscs-loop.sh` (#4): `rpibscs` against an I2C master on the same board, without a wire.
+- `overlays/rpi-spi1-spigen3.dts` and `tools/auxspi-loop.sh -c` (#3): `spigen` devices on chip selects 0, 1 and 2 of SPI1, and a check that each moves only its own pin.
+- `tools/pciedump` with the test-only module `tools/pciepeek` (#13): link state, speed and address windows of the Pi 5's PCIe controllers, read only.
+- `tools/efitime` (#8): reads the Pi 5's real-time clock on demand.
+- `tools/wlon-cycle.sh` (#1): switches the Pi 5's Wi-Fi chip off and on through `rpigio` and brings the network back.
+- `patches/0007` (#11): unloading the stock `bcm283x_pwm` no longer silences the 3.5 mm jack of the Pi 3 B when the driver was not used.
 
 ### Changed
 - `tools/auxspi-loop.sh -a` uses the slowest SPI clock the board reaches, so it also works on the Pi 2 B.
 
 ### Fixed
 - `rpiauxspi` (#3): in SPI modes 1 and 3 the first bit of every byte sent was lost (`a5` left as `4a`). Modes 0 and 2 were right.
+- `rpi-spi1-spigen` (#3) had no effect on the Pi 3 B, where the firmware's device tree spells the pin group's name differently.
 - `tools/auxspi-loop.sh` runs on a kernel with `spigen` built in and picks the node on the auxiliary SPI bus.
 
 ### Verified on hardware
-- `rpiauxspi` on the Pi 4, Zero 2 W and Pi 2 B: data comes back unchanged in modes 0 to 3.
-- `rpibscs` on the Pi 4, Zero 2 W and Pi 2 B: address match, writes, reads and repeated start with an I2C master.
+- `rpiauxspi` on the Pi 4, Zero 2 W, Pi 3 B and Pi 2 B: data comes back unchanged in modes 0 to 3. Chip selects 1 and 2 on the Pi 2 B.
+- `rpibscs` on the Pi 4, Zero 2 W, Pi 3 B and Pi 2 B: address match, writes, reads and repeated start with an I2C master.
+- `rpigio` on the Pi 5: `WL_ON` switches the Wi-Fi chip off and on.
+- Pi 5 real-time clock: setting the time writes it, and it keeps the time over a restart.
 
 ## [0.2.0] - 2026-12-13
 

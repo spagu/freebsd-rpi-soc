@@ -1,0 +1,53 @@
+bcm2835_pwm: do not stop a block the driver never started
+
+What
+  bcm_pwm_detach() calls bcm_pwm_reconf() with both modes forced to 0, which
+  writes CTL = 0 and stops the PWM clock.  Do that only when a mode is not
+  0, that is when this driver is the one driving the block.
+
+Why
+  On a Raspberry Pi 3 B the 3.5 mm jack is played by the VideoCore firmware
+  through the same PWM block (GPIO40 and 41).  The firmware sets CTL to
+  0x0000a1a1 and starts the PWM clock at the first tone and does not set
+  them again for the next stream.  Loading bcm283x_pwm (with the vendor's
+  pwm overlay, which enables the node) and unloading it, without ever
+  setting a mode, leaves CTL = 0 and CM_PWMCTL with ENAB clear; from then
+  on a write to the sound device returns EAGAIN, the pins show no edges and
+  only a restart brings the jack back.  Writing CTL = 0xa1a1 and starting
+  the clock at 100 MHz by hand brings it back; either alone does not.
+
+Behaviour
+  Attach writes nothing, so a load followed by an unload without a mode
+  change now leaves CTL and the clock as they were.  After a mode was set
+  the detach is unchanged: both channels are stopped and the clock too.
+
+Testing
+  FreeBSD 15.1 arm64 GENERIC, Raspberry Pi 3 B, the driver built as a
+  module from the patched file.  A tone to the jack (dev.pcm.0.dest=1, 8 s),
+  then load and unload: the next tone plays for its real time with
+  callbacks +832 and edges on GPIO40 and GPIO41.  With the unpatched
+  driver the same sequence gives EAGAIN and no edges.
+
+--- a/sys/arm/broadcom/bcm2835/bcm2835_pwm.c
++++ b/sys/arm/broadcom/bcm2835/bcm2835_pwm.c
+@@ -472,9 +472,17 @@
+ 	bus_generic_detach(dev);
+ 
+ 	sc = device_get_softc(dev);
+-	sc->mode = 0;
+-	sc->mode2 = 0;
+-	(void)bcm_pwm_reconf(sc);
++	/*
++	 * Stop the block and its clock only when this driver is driving
++	 * it.  Otherwise another user of the block (the firmware's audio
++	 * through the 3.5 mm jack) keeps the CTL and clock it set up, and
++	 * unloading this driver would silence it.
++	 */
++	if (sc->mode != 0 || sc->mode2 != 0) {
++		sc->mode = 0;
++		sc->mode2 = 0;
++		(void)bcm_pwm_reconf(sc);
++	}
+ 	if (sc->sc_mem_res)
+ 		bus_release_resource(dev, SYS_RES_MEMORY, 0, sc->sc_mem_res);
+ 
