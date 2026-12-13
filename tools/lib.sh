@@ -182,9 +182,10 @@ toolFinish() {
 
 # ---- kernel modules -----------------------------------------------------
 
-# modulePath NAME: RPISOC_MODDIR/NAME.ko, then driver/NAME/NAME.ko, else NAME.
+# modulePath NAME: RPISOC_MODDIR/NAME.ko, then driver/NAME/NAME.ko, then
+# tools/NAME/NAME.ko (the test-only modules), else NAME.
 modulePath() {
-	for dir in "${RPISOC_MODDIR:-}" "$rpisocRoot/driver/$1"; do
+	for dir in "${RPISOC_MODDIR:-}" "$rpisocRoot/driver/$1" "$rpisocRoot/tools/$1"; do
 		if [ -n "$dir" ] && [ -f "$dir/$1.ko" ]; then
 			printf '%s\n' "$dir/$1.ko"
 			return 0

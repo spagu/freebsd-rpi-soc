@@ -63,6 +63,27 @@ for a in "$@"; do
 	oid=${a%%=*}
 	[ ! -f "$S/setfail/$oid" ] || { cat "$S/setfail/$oid" >&2; exit 1; }
 	[ ! -f "$S/setfail/$oid.${a#*=}" ] || { cat "$S/setfail/$oid.${a#*=}" >&2; exit 1; }
+	case "$oid" in
+	hw.softwire.mirror)
+		# "SRC DST MS" starts, "stop" ends and leaves the report
+		[ ! -f "$S/softwire.fail" ] || { echo "sysctl: $oid: Invalid argument" >&2; exit 1; }
+		if [ "${a#*=}" = stop ]; then
+			if [ -f "$S/softwire.done" ]; then
+				cp "$S/softwire.done" "$S/val/$oid"
+			else
+				echo "state=done src=20 dst=19 changes=40 loops=9000 worstNs=2500 meanNs=800 changeWorstNs=2500" >"$S/val/$oid"
+			fi
+		else
+			echo "state=running ${a#*=}" >"$S/val/$oid"
+		fi
+		continue
+		;;
+	hw.softwire.i2c)
+		[ ! -f "$S/i2c.fail" ] || { echo "sysctl: $oid: Invalid argument" >&2; exit 1; }
+		i2cmodel "${a#*=}" >"$S/val/$oid" || exit 1
+		continue
+		;;
+	esac
 	if [ ! -f "$S/noset/$oid" ]; then
 		echo "${a#*=}" >"$S/val/$oid"
 		# a domain's enable also moves its state
@@ -70,6 +91,98 @@ for a in "$@"; do
 	fi
 done
 exit 0
+EOF2
+
+# i2cmodel "ADDR [w HEX..] [r N]": the answer of hw.softwire.i2c with an
+# rpibscs slave behind it: it acks the address in hw.rpibscs.address while
+# hw.rpibscs.enable is 1.  What the master writes replaces the file
+# $RPISOC_BSCS_DEV (the script reads it), what it reads comes from the file;
+# the rx_bytes, tx_bytes and underruns counters move.  Flags: i2c.nack (no
+# ack), i2c.ackall (acks any address), i2c.bus (status=bus), bscs.rxlost
+# (written bytes do not arrive), bscs.txlost (nothing queued is found),
+# bscs.nocount (the counters stand still).
+stub i2cmodel <<'EOF2'
+set -- $1
+a=${1#0x}
+shift
+hasW=0
+nr=0
+wbytes=""
+mode=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	w) hasW=1; mode=w ;;
+	r) shift; nr=$1; mode="" ;;
+	*) [ "$mode" != w ] || wbytes="$wbytes$1" ;;
+	esac
+	shift
+done
+[ ! -f "$S/i2c.bus" ] || { echo "status=bus"; exit 0; }
+match=0
+if [ -f "$S/i2c.ackall" ]; then
+	match=1
+elif [ ! -f "$S/i2c.nack" ] && [ "$(cat "$S/val/hw.rpibscs.enable" 2>/dev/null)" = 1 ] &&
+    [ "$((0x$a))" = "$(cat "$S/val/hw.rpibscs.address" 2>/dev/null)" ]; then
+	match=1
+fi
+bump() {
+	[ ! -f "$S/bscs.nocount" ] || return 0
+	v=$(cat "$S/val/hw.rpibscs.$1" 2>/dev/null || echo 0)
+	echo $((v + $2)) >"$S/val/hw.rpibscs.$1"
+}
+# what is queued for the master, read before a write of this transfer replaces it
+have=$(od -An -tx1 "$RPISOC_BSCS_DEV" 2>/dev/null | tr -d ' \n')
+[ ! -f "$S/bscs.txlost" ] || have=""
+out=status=ok
+if [ "$hasW" = 1 ]; then
+	if [ "$match" = 0 ]; then echo "status=nack wAddr=NACK"; exit 0; fi
+	out="$out wAddr=ACK"
+	n=$((${#wbytes} / 2))
+	if [ "$n" -gt 0 ]; then
+		acks=$(awk -v n="$n" 'BEGIN { for (i = 0; i < n; i++) printf "%sACK", (i ? "," : "") }')
+		out="$out wData=$acks"
+		bump rx_bytes "$n"
+		if [ ! -f "$S/bscs.rxlost" ]; then
+			fmt=$(printf '%s\n' "$wbytes" | awk '{ h = "0123456789abcdef"; for (i = 1; i < length($0); i += 2) printf "\\%03o", (index(h, substr($0, i, 1)) - 1) * 16 + index(h, substr($0, i + 1, 1)) - 1 }')
+			# shellcheck disable=SC2059
+			printf "$fmt" >"$RPISOC_BSCS_DEV"
+		fi
+	fi
+fi
+if [ "$nr" -gt 0 ]; then
+	if [ "$match" = 0 ]; then echo "status=nack rAddr=NACK"; exit 0; fi
+	if [ -z "$have" ]; then bump underruns 1; else bump tx_bytes "$nr"; fi
+	# a read takes the queued bytes out; after a write the file holds the
+	# bytes just written for the script, not the queue
+	if [ "$hasW" = 0 ] && [ -n "$have" ]; then
+		tail -c +$((nr + 1)) "$RPISOC_BSCS_DEV" >"$RPISOC_BSCS_DEV.rest"
+		mv "$RPISOC_BSCS_DEV.rest" "$RPISOC_BSCS_DEV"
+	fi
+	data=$(awk -v h="$have" -v n="$nr" 'BEGIN { for (i = 0; i < n; i++) { b = substr(h, i * 2 + 1, 2); if (b == "") b = "00"; printf "%s%s", (i ? "," : ""), b } }')
+	out="$out rAddr=ACK rData=$data"
+fi
+echo "$out"
+EOF2
+
+# head -c N FILE reads like the slave's device: the bytes are taken out of
+# the file; any other use is the real head
+{
+	printf '#!/bin/sh\nREALHEAD=%s\n' "$(command -v head)"
+	cat <<'EOF2'
+if [ "$1" = -c ]; then
+	"$REALHEAD" -c "$2" "$3"
+	tail -c +$(($2 + 1)) "$3" >"$3.rest" 2>/dev/null
+	mv "$3.rest" "$3"
+else
+	exec "$REALHEAD" "$@"
+fi
+EOF2
+} >"$work/bin/head"
+chmod +x "$work/bin/head"
+
+stub timeout <<'EOF2'
+shift
+exec "$@"
 EOF2
 
 stub kldload <<'EOF2'
@@ -111,7 +224,12 @@ rm -f "$S/loaded/$1"
 EOF2
 
 stub kldstat <<'EOF2'
-[ "$1" = -q ] && [ "$2" = -n ] && [ -f "$S/loaded/$3" ]
+[ "$1" = -q ] || exit 1
+case "$2" in
+-n) [ -f "$S/loaded/$3" ] ;;
+-m) [ -f "$S/builtin/$(echo "$3" | tr / _)" ] ;;	# in the kernel
+*) exit 1 ;;
+esac
 EOF2
 
 stub kenv <<'EOF2'
@@ -213,16 +331,25 @@ stub spi <<'EOF2'
 echo "spi $*" >>"$S/calls"
 d=
 while [ $# -gt 0 ]; do
-	case "$1" in -m) m=$2 ;; -d) d=$2 ;; esac
+	case "$1" in -m) m=$2 ;; -d) d=$2 ;; -s) hz=$2 ;; esac
 	shift
 done
 read -r c
 [ ! -f "$S/spi.fail" ] || exit 1
+# spi.minHz: the slowest clock the divider reaches
+[ ! -f "$S/spi.minHz" ] || [ "$hz" -ge "$(cat "$S/spi.minHz")" ] || exit 1
 # spi.pullaware: an open MISO, every byte reads as GPIO19's pull says
 if [ -f "$S/spi.pullaware" ]; then
 	b=00
 	[ "$(cat "$S/pull.19" 2>/dev/null)" != 1 ] || b=ff
 	c=$(for x in $c; do printf '%s ' "$b"; done)
+fi
+# spi.softwire: the bytes come back only while the mirror runs, else 0x00
+if [ -f "$S/spi.softwire" ]; then
+	case "$(cat "$S/val/hw.softwire.mirror" 2>/dev/null)" in
+	state=running*) ;;
+	*) c=$(for x in $c; do printf '00 '; done) ;;
+	esac
 fi
 if [ -f "$S/spi.mode.$m" ]; then c=$(cat "$S/spi.mode.$m"); fi
 [ ! -f "$S/spi.upper" ] || c=$(printf '%s\n' "$c" | tr a-f A-F)

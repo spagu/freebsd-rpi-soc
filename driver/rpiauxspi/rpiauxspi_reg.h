@@ -49,6 +49,10 @@
 #define	RPIAUXSPI_CNTL0_SPEED_MAX	0xfffu
 #define	RPIAUXSPI_CNTL0_CS_SHIFT	17	/* pattern while active */
 #define	RPIAUXSPI_CNTL0_VARWIDTH	(1u << 14)
+#define	RPIAUXSPI_CNTL0_HOLD_SHIFT	12	/* extra MOSI hold time */
+#define	RPIAUXSPI_CNTL0_HOLD_1		1u	/* system clocks */
+#define	RPIAUXSPI_CNTL0_HOLD_4		2u
+#define	RPIAUXSPI_CNTL0_HOLD_7		3u
 #define	RPIAUXSPI_CNTL0_ENABLE		(1u << 11)
 #define	RPIAUXSPI_CNTL0_INRISING	(1u << 10)
 #define	RPIAUXSPI_CNTL0_CLEARFIFOS	(1u << 9)

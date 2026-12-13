@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 11, 2026
+.Dd December 13, 2026
 .Dt RPIAUXSPI 4
 .Os
 .Sh NAME
@@ -36,8 +36,8 @@ Each controller has its own node in the device tree
 disabled by default.
 The driver attaches to it whatever its status, so loading the module is
 enough; nothing in the device tree needs to change.
-It attaches on the Raspberry Pi 4 Model B, the Zero 2 W and the Pi 3 B, and
-never on the Pi 5.
+It attaches on the Raspberry Pi 4 Model B, the Zero 2 W, the Pi 3 B and the
+Pi 2 B, and never on the Pi 5.
 .Pp
 Each controller has three native chip selects, active low, a 4-entry FIFO
 each way, and shifts bytes most significant bit first.
@@ -126,8 +126,11 @@ The datasheet disagrees with itself on the data register offsets and on the
 layout of the status register; the driver follows the register
 descriptions for the data registers and the layout measured on a board for
 the status register.
-Which clock edge modes 2 and 3 use, and chip selects 1 and 2, have not been
-checked against a device.
+In modes 1 and 3 the output changes on the sampling edge of the clock and is
+held for at most 7 system clocks after it, because the block has no other
+way to send the first bit; a device that needs a longer hold time will not
+work in these modes.
+Chip selects 1 and 2 have not been tested.
 .Pp
 If the firmware changes the core clock with load, which was not checked,
 the SPI clock follows it; set

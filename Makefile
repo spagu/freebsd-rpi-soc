@@ -55,6 +55,7 @@ help:
 	@echo "make wdograte       build tools/wdograte, the WDOG countdown rate from a \"ticks ns\" sysctl"
 	@echo "make gpiocount     build tools/gpiocount: edge frequency and duty on a jumper-wired input pin, or -s: the output pin itself sampled, through gpioc(4) (FreeBSD)"
 	@echo "make wdogpeek       build the test-only tools/wdogpeek.ko (FreeBSD; not installed): read-only WDOG sample where bcmwd holds the block"
+	@echo "make softwire      build the test-only tools/softwire/softwire.ko (FreeBSD; not installed): jumper wires replaced by the internal pulls, an SPI mirror and an I2C master"
 	@echo "make man-lint      mandoc -T lint -W warning on man/*.4"
 	@echo "make clean          remove build and test output"
 	@echo "modules: $(MODULES)"
@@ -129,15 +130,19 @@ tools/gpiocount: $(GPIOCOUNT_SRCS) tools/gpiocount_calc.h
 wdogpeek:
 	cd tools/wdogpeek && $(MAKE)
 
+softwire:
+	cd tools/softwire && $(MAKE)
+
 man-lint:
 	mandoc -T lint -W warning man/*.4
 
 clean:
 	rm -f tools/vcprop tools/wdograte tools/gpiocount $(OVERLAYS)
 	-cd tools/wdogpeek && $(MAKE) clean
+	-cd tools/softwire && $(MAKE) clean
 	cd tests && $(MAKE) clean
 	-cd driver && $(MAKE) clean
 
 .PHONY: help test shellcheck coverage kcheck modules install uninstall \
 	overlays install-overlays vcprop \
-	wdograte gpiocount wdogpeek man-lint clean
+	wdograte gpiocount wdogpeek softwire man-lint clean

@@ -81,6 +81,22 @@ rpiauxspiCsIndex(uint32_t csField, uint32_t *cs)
 	return (0);
 }
 
+/*
+ * The longest extra hold time that still leaves at least as much setup
+ * time before the next sampling edge, one SPI clock of 2 * (speed + 1)
+ * system clocks later.
+ */
+static uint32_t
+rpiauxspiHold(uint32_t speed)
+{
+
+	if (speed >= 6)
+		return (RPIAUXSPI_CNTL0_HOLD_7);
+	if (speed >= 3)
+		return (RPIAUXSPI_CNTL0_HOLD_4);
+	return (RPIAUXSPI_CNTL0_HOLD_1);
+}
+
 int
 rpiauxspiCntl0(uint32_t speed, uint32_t mode, uint32_t cs, uint32_t *word)
 {
@@ -97,15 +113,20 @@ rpiauxspiCntl0(uint32_t speed, uint32_t mode, uint32_t cs, uint32_t *word)
 	if (cpol != 0)
 		w |= RPIAUXSPI_CNTL0_INVCLK;
 	/*
-	 * Data changes on the leading edge when CPHA is set and is sampled
-	 * on it when not.  The leading edge rises when CPOL is 0 and falls
-	 * when it is 1, so changing on the rising edge is CPOL xor CPHA.
-	 * That the edges are those of the inverted clock is [U] (datasheet).
+	 * Both edge bits name edges of the clock on the pin, after the
+	 * inversion [M].  Data is sampled on the rising edge in modes 0 and 3.
+	 * The block puts the first bit out with the chip select, before any
+	 * clock edge [M].  With CPHA 0 the next bit follows half a clock after
+	 * the sampling edge.  With CPHA 1 the leading edge comes before the
+	 * first sample, and changing there would drop the first bit; so data
+	 * changes on the sampling edge itself, held a little longer.
 	 */
-	if ((cpol ^ cpha) != 0)
-		w |= RPIAUXSPI_CNTL0_OUTRISING;
-	else
+	if (cpol == cpha)
 		w |= RPIAUXSPI_CNTL0_INRISING;
+	if (cpol != 0)
+		w |= RPIAUXSPI_CNTL0_OUTRISING;
+	if (cpha != 0)
+		w |= rpiauxspiHold(speed) << RPIAUXSPI_CNTL0_HOLD_SHIFT;
 	*word = w;
 	return (0);
 }

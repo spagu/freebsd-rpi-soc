@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `tools/softwire` (`make softwire`): a test-only module that stands in for jumper wires with the internal pull resistors, as a copy of one pin to another and as an I2C master.
+- `tools/auxspi-loop.sh -s` (#3): SPI1 loop-back without a wire, every byte compared in modes 0 to 3.
+- `tools/bscs-loop.sh` (#4): `rpibscs` against an I2C master on the same board, without a wire.
+
+### Changed
+- `tools/auxspi-loop.sh -a` uses the slowest SPI clock the board reaches, so it also works on the Pi 2 B.
+
+### Fixed
+- `rpiauxspi` (#3): in SPI modes 1 and 3 the first bit of every byte sent was lost (`a5` left as `4a`). Modes 0 and 2 were right.
+- `tools/auxspi-loop.sh` runs on a kernel with `spigen` built in and picks the node on the auxiliary SPI bus.
+
+### Verified on hardware
+- `rpiauxspi` on the Pi 4, Zero 2 W and Pi 2 B: data comes back unchanged in modes 0 to 3.
+- `rpibscs` on the Pi 4, Zero 2 W and Pi 2 B: address match, writes, reads and repeated start with an I2C master.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

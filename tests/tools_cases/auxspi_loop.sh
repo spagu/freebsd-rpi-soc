@@ -44,6 +44,34 @@ case_ax_spigen_already_loaded() {
 	expect "spigen left alone" sh -c "! grep -q 'kldunload spigen' '$STUB_STATE/calls'"
 }
 
+case_ax_spigen_in_the_kernel() {
+	axBase
+	mkdir -p "$STUB_STATE/builtin"
+	: >"$STUB_STATE/builtin/spibus_spigen"
+	runTool auxspi-loop.sh
+	expectRc 0
+	expectResult $axName "pass=25 total=25"
+	expect "spigen not loaded" sh -c "! grep -q 'kldload.*spigen' '$STUB_STATE/calls'"
+}
+
+# SPI0 has a spibus and a spigen node of its own, which comes first.
+case_ax_spigen_on_the_aux_bus() {
+	axBase
+	unset RPISOC_SPIGEN
+	export RPISOC_DEV_DIR="$work/dev"
+	mkdir -p "$work/dev"
+	: >"$work/dev/spigen0.0"
+	: >"$work/dev/spigen1.0"
+	setOid dev.spibus.0.%parent spi0
+	setOid dev.spibus.1.%parent spi1
+	setOid dev.spi.0.%desc "BCM2708/2835 SPI controller"
+	setOid dev.spi.1.%desc "BCM2835 auxiliary SPI controller"
+	runTool auxspi-loop.sh
+	expectRc 0
+	expectOut 'STEP device PASS device .*/dev/spigen1.0'
+	unset RPISOC_DEV_DIR
+}
+
 case_ax_dry_run() {
 	runTool auxspi-loop.sh -n
 	expectRc 0
@@ -56,7 +84,7 @@ case_ax_dry_run() {
 case_ax_usage_and_root() {
 	runTool auxspi-loop.sh --bogus
 	expectRc 2
-	expectOut 'usage: auxspi-loop.sh \[-n\] \[-w\] \[-a\]'
+	expectOut 'usage: auxspi-loop.sh \[-n\] \[-w | -s\] \[-a\]'
 	RPISOC_CYCLES=0 runTool auxspi-loop.sh
 	expectRc 2
 	axBase
@@ -231,12 +259,22 @@ case_ax_activity_pass() {
 	setCounts "$(sampleLine 50000 50)"
 	runTool auxspi-loop.sh -a
 	expectRc 0
-	expectOut 'STEP activity-sclk PASS GPIO21 events=5000 at 50000 Hz'
+	expectOut 'STEP activity-sclk PASS GPIO21 events=5000 at 31000 Hz'
 	expectOut 'STEP activity-mosi PASS GPIO20'
 	expectOut 'STEP activity-cs0 PASS GPIO18'
-	expectCall 'gpiocount -s -x 50000 -f /dev/gpioc0 -t 3 -e both 21'
-	expectCall 'spi -A -d w -f .*spigen0 -m 0 -s 50000 -c 64'
+	expectCall 'gpiocount -s -x 31000 -f /dev/gpioc0 -t 3 -e both 21'
+	expectCall 'spi -A -d w -f .*spigen0 -m 0 -s 31000 -c 64'
 	expectClean
+}
+
+# A board whose divider does not reach the first clock takes the second.
+case_ax_activity_second_clock() {
+	axBase
+	setFlagTo spi.minHz 48000
+	setCounts "$(sampleLine 50000 50)"
+	runTool auxspi-loop.sh -a
+	expectRc 0
+	expectOut 'STEP activity-sclk PASS GPIO21 events=5000 at 50000 Hz'
 }
 
 case_ax_activity_no_edges() {
@@ -253,4 +291,113 @@ case_ax_activity_measurement_fails() {
 	runTool auxspi-loop.sh -a
 	expectRc 1
 	expectOut "STEP activity-mosi FAIL GPIO20 events=''"
+}
+
+# ---- -s: soft wire, the mirror of tools/softwire -----------------------------
+
+axSoft() {
+	axBase
+	setFlag spi.softwire
+	setOid hw.softwire.mirror "state=idle"
+}
+
+case_ax_softwire_pass() {
+	axSoft
+	runTool auxspi-loop.sh -s
+	expectRc 0
+	expectResult $axName "pass=28 total=28"
+	expectOut 'STEP loadSoftwire PASS softwire loaded'
+	expectOut 'STEP echo-m0-n1 PASS mode=0 bytes=1'
+	expectOut 'STEP echo-m3-n64 PASS mode=3 bytes=64'
+	expectOut 'STEP unloadSoftwire PASS'
+	expectOut 'softWire=1 mirrorChanges=680 mirrorWorstNs=2500 slowHz=31000'
+	expectCall 'sysctl hw.softwire.mirror=20 19 2000'
+	expectCall 'sysctl hw.softwire.mirror=stop'
+	expectCall 'spi -A -d rw -f .*spigen0 -m 2 -s 31000 -c 1'
+	expectCall 'kldunload softwire'
+	expectClean
+}
+
+case_ax_softwire_options() {
+	axSoft
+	RPISOC_MIRROR_MS=700 RPISOC_SPI_SLOW=30000 runTool auxspi-loop.sh -s
+	expectRc 0
+	expectCall 'sysctl hw.softwire.mirror=20 19 700'
+	expectCall 'spi -A -d rw -f .*spigen0 -m 1 -s 30000 -c 64'
+	expectOut 'slowHz=30000'
+}
+
+case_ax_softwire_without_mirror_no_echo() {
+	axSoft
+	setFlag softwire.fail
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut 'STEP echo-m0-n1 FAIL mode=0 bytes=1 hw.softwire.mirror refused the start'
+	expectOut 'echoFail=17'
+}
+
+case_ax_softwire_wrong_bytes() {
+	axSoft
+	echo 00 >"$STUB_STATE/spi.mode.1"
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut "STEP echo-m1-n1 FAIL mode=1 bytes=1 want='a5' got='00'"
+	expectOut 'STEP echo-m0-n1 PASS'
+}
+
+case_ax_softwire_report_unusable() {
+	axSoft
+	echo "state=running 20 19 2000" >"$STUB_STATE/softwire.done"
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut "STEP mirror-m0-n1 FAIL mirror report unusable: 'state=running 20 19 2000'"
+	echo "state=done src=20 dst=19 changes=x loops=1 worstNs=1 meanNs=1 changeWorstNs=1" >"$STUB_STATE/softwire.done"
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut 'STEP mirror-m0-n1 FAIL'
+}
+
+case_ax_softwire_load_fails() {
+	axSoft
+	markFail kfail load.softwire
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut 'STEP loadSoftwire FAIL'
+	expectClean
+}
+
+case_ax_softwire_unload_fails() {
+	axSoft
+	markFail kfail unload.softwire
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expectOut 'STEP unloadSoftwire FAIL'
+}
+
+case_ax_softwire_with_wire_option_is_usage() {
+	runTool auxspi-loop.sh -s -w
+	expectRc 2
+	expectOut 'exclude each other'
+	runTool auxspi-loop.sh -w -s
+	expectRc 2
+}
+
+case_ax_softwire_dry_run() {
+	runTool auxspi-loop.sh -n -s -a
+	expectRc 0
+	expectOut '^DRY kldload tools/softwire/softwire.ko'
+	expectOut '^DRY per transfer: sysctl hw.softwire.mirror="20 19 2000"'
+	expectOut '^DRY echo "<64 bytes>" | spi -A -d rw -f <spigen> -m 3 -s 31000 -c 64'
+	expectOut '^DRY kldunload softwire'
+	expectOut '^DRY gpiocount -s -e both 21, 20, 18'
+	expect "no stub called" sh -c "[ ! -s '$STUB_STATE/calls' ]"
+}
+
+case_ax_softwire_stopped_early_stops_mirror() {
+	axSoft
+	failNthLoad rpiauxspi 2
+	runTool auxspi-loop.sh -s
+	expectRc 1
+	expect "mirror stopped on exit" sh -c "grep -q 'hw.softwire.mirror=stop' '$STUB_STATE/calls'"
+	expectClean
 }

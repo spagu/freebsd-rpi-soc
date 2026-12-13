@@ -23,8 +23,8 @@ The modules load into the stock GENERIC kernel; no kernel rebuild is needed. The
 | `rpigio` | Wi-Fi and Bluetooth power pins | works | n/a | n/a | n/a | n/a |
 | `rpipower` | power domains, under-voltage flags | n/a | works, no flags | works | works | works |
 | `rpiclk` | clock output on a header pin | n/a | works | works | works | works |
-| `rpiauxspi` | second SPI bus (SPI1) | n/a | not tested | works | not tested | attaches, transfers not tested |
-| `rpibscs` | the board as an I2C slave | n/a | loads, transfers not tested | loads, transfers not tested | loads, transfers not tested | loads, transfers not tested |
+| `rpiauxspi` | second SPI bus (SPI1) | n/a | works | works | not tested | works |
+| `rpibscs` | the board as an I2C slave | n/a | works | works | loads, transfers not tested | works |
 | `rpipmic` | PMIC temperature and ADC | n/a | not tested with a PMIC bus | n/a | n/a | n/a |
 
 On the Pi 4, Zero 2 W and Pi 3 B the stock `bcm2835_rng` driver reads the hardware generator, but the kernel does not use its data ([why, and a patch](docs/modules.md#the-stock-rng-driver-feeds-nothing)). Loading `rpirng` turns it on.
@@ -81,7 +81,7 @@ sysctl dev.rpiclk.0.gp0.enable=1
 | `make vcprop` | `tools/vcprop`: asks the firmware, read only, for the board serial number, MAC address, revision and customer OTP, and sends read-only commands such as `vcprop gencmd get_throttled`. `vcprop -l` lists the tags. The Pi 4 firmware does not answer `gencmd` |
 | `make gpiocount` | `tools/gpiocount`: frequency and duty cycle of a pin without a scope: `gpiocount -s 4` |
 | `make wdograte` | `tools/wdograte`: rate of the watchdog countdown |
-| `tools/clk-pin.sh`, `pwm-check.sh`, `auxspi-loop.sh`, `rtc-check.sh`, `nvme-check.sh`, `gencmd-check.sh` | tests on the board; `-n` prints the commands only ([list](docs/modules.md#on-board-test-scripts)) |
+| `tools/clk-pin.sh`, `pwm-check.sh`, `auxspi-loop.sh`, `bscs-loop.sh`, `rtc-check.sh`, `nvme-check.sh`, `gencmd-check.sh` | tests on the board; `-n` prints the commands only ([list](docs/modules.md#on-board-test-scripts)) |
 
 ## Development
 

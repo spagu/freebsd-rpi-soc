@@ -108,18 +108,26 @@ testCntl0(void)
 	CHECK(rpiauxspiCntl0(124, 0, 0, &w) == 0);
 	CHECK(w == (base | (124u << 20) | (6u << 17) |
 	    RPIAUXSPI_CNTL0_INRISING));
-	/* Mode 1: out on the rising edge, in on the falling. */
+	/* Mode 1: in and out on the falling edge, out held longer. */
 	CHECK(rpiauxspiCntl0(124, 1, 1, &w) == 0);
 	CHECK(w == (base | (124u << 20) | (5u << 17) |
-	    RPIAUXSPI_CNTL0_OUTRISING));
+	    (3u << 12)));
 	/* Mode 2: idle high, in on the falling edge, out on the rising. */
 	CHECK(rpiauxspiCntl0(0, 2, 2, &w) == 0);
 	CHECK(w == (base | (3u << 17) | RPIAUXSPI_CNTL0_INVCLK |
 	    RPIAUXSPI_CNTL0_OUTRISING));
-	/* Mode 3: idle high, out on the falling edge, in on the rising. */
+	/* Mode 3: idle high, in and out on the rising edge, out held. */
 	CHECK(rpiauxspiCntl0(4095, 3, 0, &w) == 0);
 	CHECK(w == (base | (4095u << 20) | (6u << 17) |
-	    RPIAUXSPI_CNTL0_INVCLK | RPIAUXSPI_CNTL0_INRISING));
+	    RPIAUXSPI_CNTL0_INVCLK | RPIAUXSPI_CNTL0_INRISING |
+	    RPIAUXSPI_CNTL0_OUTRISING | (3u << 12)));
+	/* Extra hold with CPHA 1, at most half of the SPI clock. */
+	CHECK(rpiauxspiCntl0(0, 1, 0, &w) == 0 && ((w >> 12) & 3) == 1);
+	CHECK(rpiauxspiCntl0(2, 1, 0, &w) == 0 && ((w >> 12) & 3) == 1);
+	CHECK(rpiauxspiCntl0(3, 1, 0, &w) == 0 && ((w >> 12) & 3) == 2);
+	CHECK(rpiauxspiCntl0(5, 3, 0, &w) == 0 && ((w >> 12) & 3) == 2);
+	CHECK(rpiauxspiCntl0(6, 3, 0, &w) == 0 && ((w >> 12) & 3) == 3);
+	CHECK(rpiauxspiCntl0(6, 2, 0, &w) == 0 && ((w >> 12) & 3) == 0);
 	/* The FIFO-clear bit is the caller's. */
 	CHECK((w & RPIAUXSPI_CNTL0_CLEARFIFOS) == 0);
 	CHECK(rpiauxspiCntl0(4096, 0, 0, &w) == EINVAL);

@@ -24,7 +24,8 @@
 #     rc kept, INT, HUP, TERM                  lib_exit_paths, lib_signals,
 #                                              p1_term_signal_cleans_up
 #   toolFinish pass / fail exit                p1_pass, p1_rpitemp_load_fails
-#   modulePath: MODDIR, driver tree, name      lib_modulePath
+#   modulePath: MODDIR, driver tree, tools
+#     tree (test-only modules), name           lib_modulePath
 #   loadModule: ok, already loaded, kldload
 #     fails; unloadModule ok / fails           lib_load_unload, lib_load_fails
 #   cycleModule: ok, no hook, unload fails,
@@ -227,6 +228,19 @@
 #     fails                                    ax_activity_pass,
 #                                              ax_activity_no_edges,
 #                                              ax_activity_measurement_fails
+#   -s soft wire: pass, options, mirror start
+#     refused, wrong bytes, report unusable
+#     (not done, not a number), softwire load /
+#     unload fails, -s with -w (usage), dry run,
+#     mirror stopped on an early exit          ax_softwire_pass, ax_softwire_options,
+#                                              ax_softwire_without_mirror_no_echo,
+#                                              ax_softwire_wrong_bytes,
+#                                              ax_softwire_report_unusable,
+#                                              ax_softwire_load_fails,
+#                                              ax_softwire_unload_fails,
+#                                              ax_softwire_with_wire_option_is_usage,
+#                                              ax_softwire_dry_run,
+#                                              ax_softwire_stopped_early_stops_mirror
 #   echo equal, 0x-prefixed output, mismatch,
 #     spi(8) fails                             ax_pass,
 #                                              ax_spi_output_with_0x_prefix,
@@ -235,6 +249,30 @@
 #   uart state changes in the cycles, cycle
 #     unload fails                             ax_uart_state_changes_in_cycles,
 #                                              ax_cycle_unload_fails
+#
+# tools/bscs-loop.sh
+#   usage, address and half period range,
+#     settle, root, dry run                    bs_usage_and_root, bs_dry_run
+#   pass, other address and half period        bs_pass, bs_options_and_speed
+#   a pin is an output (exit 3), pins or
+#     functions unreadable                     bs_pin_is_output, bs_pins_unreadable
+#   rpibscs / softwire load fails, pins of
+#     the two disagree, half period refused    bs_load_failures, bs_pins_disagree,
+#                                              bs_half_period_refused
+#   alt3 not taken (pins restored), address /
+#     enable refused (slave off, pins back)    bs_pins_not_alt3_restores,
+#                                              bs_address_and_enable_refused
+#   slave does not ack, softwire refuses the
+#     command, bus error, bytes lost both ways,
+#     any address acked, counters stand still  bs_slave_does_not_ack,
+#                                              bs_softwire_refuses_commands,
+#                                              bs_bus_error, bs_bytes_lost,
+#                                              bs_address_matches_wrong_address,
+#                                              bs_counters_stand_still
+#   disable refused                            bs_disable_refused
+#   cycles fail, cycle hooks fail, unload fails bs_cycles_fail,
+#                                              bs_cycle_hooks_see_a_change
+#   pins not restored                          bs_pins_not_restored
 #
 # tools/pwm-check.sh
 #   no wire (sampling): pass, pin not on an

@@ -2,7 +2,7 @@
 # Pi 4, Zero 2 W and Pi 3 B: rpiauxspi SPI1 in loop-back (MOSI wired to MISO),
 # issue #3.
 #
-#   auxspi-loop.sh [-n] [-w] [-a]
+#   auxspi-loop.sh [-n] [-w | -s] [-a]
 #
 # The caller takes the board lock first (board-lock acquire <board> ...);
 # this script does not.  Put GPIO18..21 on alt4 beforehand, with the overlay
@@ -10,9 +10,9 @@
 # script stops with exit 3 when a pin is not alt4).  Needs root.
 #
 # -n prints the commands and changes nothing (no root, no board needed).
-# Without -w wire GPIO20 (MOSI) to GPIO19 (MISO) with nothing else on SPI1:
-# the full echo test.  With -w no wire is needed, see below.  -a adds the
-# activity check, also without a wire.
+# Without -w or -s wire GPIO20 (MOSI) to GPIO19 (MISO) with nothing else on
+# SPI1: the full echo test.  With -w or -s no wire is needed, see below.  -a
+# adds the activity check, also without a wire.
 #
 # Steps:
 #   1 pins    GPIO18, 19, 20, 21 read alt4
@@ -20,7 +20,8 @@
 #             devinfo lines naming uart, bluetooth or ng_h4, and the
 #             /dev nodes cuau* and ttyu*)
 #   3 load    rpiauxspi, then spigen unless it is already there
-#   4 device  the spigen node: RPISOC_SPIGEN, else the first /dev/spigen*
+#   4 device  the spigen node: RPISOC_SPIGEN, else the first one on an
+#             auxiliary controller
 #   5 echo    1, 4, 5 and 64 bytes in modes 0 to 3 through spi(8); every
 #             byte must come back as sent (16 results)
 #   6 cycles  RPISOC_CYCLES (20) unload and load cycles, the uart state equal
@@ -46,9 +47,23 @@
 # clock rate.  -a covers the activity part, the wired test the rest.
 # GPIO19 ends with no pull, on alt4 (a reboot restores the firmware's pull).
 #
+# -s (soft wire) replaces the jumper by tools/softwire/softwire.ko (make
+# softwire): around each transfer it starts a mirror that copies the level of
+# GPIO20 (MOSI) to the pull of GPIO19 (MISO), which keeps its function alt4,
+# so the block sees its own MOSI on MISO.  The 16 echo transfers (1, 4, 5 and
+# 64 bytes, modes 0 to 3) run at the slowest clock the board's
+# divider reaches (RPISOC_SPI_SLOW; a half bit of 10 us must be longer than the pull's latency of a few
+# microseconds), and every byte must come back as sent: that proves the bit
+# order and the clock edges of each mode, which -w cannot.  The mirror
+# runs on a second CPU for at most RPISOC_MIRROR_MS (2000) milliseconds per
+# transfer and is stopped after it; the step lines of the run add the number
+# of edges followed and the slowest loop pass.  The pull of GPIO19 is put
+# back when softwire is unloaded.  -s and -w exclude each other.
+#
 # -a samples GPIO21 (SCLK), GPIO20 (MOSI) and GPIO18 (chip select 0) in
 # place with gpiocount -s while mode 0 transfers of 64 bytes run back to
-# back at RPISOC_SPI_SLOW (50000 Hz); each pin must show edges.  The
+# back at the first of RPISOC_SPI_SLOW (31000, then 50000 Hz) the board's
+# divider reaches; each pin must show edges.  The
 # sampling rate through gpioc is about ten times that clock on a Zero 2 W
 # [M]; the step says how many edges it saw.  Needs tools/gpiocount (make gpiocount).
 #
@@ -56,8 +71,9 @@
 # ones received as hex: spi -A -d rw -f DEV -m MODE -s SPEED -c COUNT.  (With
 # -C it drops what comes back.)
 #
-# Environment: RPISOC_SPIGEN, RPISOC_SPI_SPEED (Hz, default 1000000),
-# RPISOC_SPI_SLOW (Hz, -a, default 50000), RPISOC_CYCLES,
+# Environment: RPISOC_SPIGEN, RPISOC_DEV_DIR (/dev), RPISOC_SPI_SPEED (Hz,
+# default 1000000), RPISOC_SPI_SLOW (Hz, -a and -s, default "31000 50000"),
+# RPISOC_MIRROR_MS (-s), RPISOC_CYCLES,
 # RPISOC_CYCLE_DELAY (1), RPISOC_PULL_DELAY (1, seconds after a pull change),
 # RPISOC_MODDIR, RPISOC_GPIOCOUNT.
 # Exit: 0 all passed; 1 a step failed; 2 usage; 3 a pin is not alt4 (nothing
@@ -69,35 +85,49 @@
 cycles=${RPISOC_CYCLES:-20}
 cycleDelay=${RPISOC_CYCLE_DELAY:-1}
 speed=${RPISOC_SPI_SPEED:-1000000}
-slowSpeed=${RPISOC_SPI_SLOW:-50000}
+slowSpeeds=${RPISOC_SPI_SLOW:-31000 50000}
 pullDelay=${RPISOC_PULL_DELAY:-1}
+devDir=${RPISOC_DEV_DIR:-/dev}
+mirrorMs=${RPISOC_MIRROR_MS:-2000}
 pins="18 19 20 21"
 misoPin=19
+mosiPin=20
+echoSpeed=$speed
 lengths="1 4 5 64"
 dry=0
 noWire=0
+softWire=0
 activity=0
 misoTouched=0
 uartBefore=""
 dev=""
 echoFail=0
+mirrorStats=""
+mirrorChanges=0
+mirrorWorst=0
 
 for opt in "$@"; do
 	case "$opt" in
 	-n) dry=1 ;;
 	-w) noWire=1 ;;
+	-s) softWire=1 ;;
 	-a) activity=1 ;;
 	*)
-		printf '%s\n' "usage: auxspi-loop.sh [-n] [-w] [-a]" >&2
+		printf '%s\n' "usage: auxspi-loop.sh [-n] [-w | -s] [-a]" >&2
 		exit 2
 		;;
 	esac
 done
+if [ "$noWire" -eq 1 ] && [ "$softWire" -eq 1 ]; then
+	printf '%s\n' "usage: auxspi-loop.sh [-n] [-w | -s] [-a]   (-w and -s exclude each other)" >&2
+	exit 2
+fi
+[ "$softWire" -eq 0 ] || echoSpeed=${slowSpeeds%% *}
 
 planSpiLines() {
 	for m in 0 1 2 3; do
 		for n in $lengths; do
-			planLine "echo \"<$n bytes>\" | spi -A -d rw -f <spigen> -m $m -s $speed -c $n"
+			planLine "echo \"<$n bytes>\" | spi -A -d rw -f <spigen> -m $m -s $echoSpeed -c $n"
 		done
 	done
 }
@@ -106,7 +136,11 @@ plan() {
 	planLine "sysctl -n dev.gpio.0.pin.{18,19,20,21}.function   (all alt4)"
 	planLine "devinfo; ls /dev   (uart and Bluetooth state, read only)"
 	planLine "kldload rpiauxspi; kldload spigen   (unless loaded)"
-	if [ "$noWire" -eq 1 ]; then
+	if [ "$softWire" -eq 1 ]; then
+		planLine "kldload tools/softwire/softwire.ko   (make softwire)"
+		planLine "per transfer: sysctl hw.softwire.mirror=\"$mosiPin $misoPin $mirrorMs\"; spi ...; sysctl hw.softwire.mirror=stop; sysctl -n hw.softwire.mirror"
+		planSpiLines
+	elif [ "$noWire" -eq 1 ]; then
 		for pull in PU PD; do
 			planLine "gpioctl -c $misoPin IN $pull; gpioctl $misoPin; sysctl dev.gpio.0.pin.$misoPin.function=alt4; gpioctl $misoPin   (no wire)"
 			planSpiLines
@@ -115,9 +149,11 @@ plan() {
 		planSpiLines
 	fi
 	[ "$activity" -eq 0 ] ||
-		planLine "gpiocount -s -e both 21, 20, 18 while spi -m 0 -s $slowSpeed runs 64 bytes in a loop"
+		planLine "gpiocount -s -e both 21, 20, 18 while spi -m 0 -s <$slowSpeeds> runs 64 bytes in a loop"
 	planLine "$cycles x (kldunload rpiauxspi; kldload rpiauxspi; compare uart state)"
-	planLine "echo \"<4 bytes>\" | spi -A -d rw -f <spigen> -m 0 -s $speed -c 4"
+	planLine "echo \"<4 bytes>\" | spi -A -d rw -f <spigen> -m 0 -s $echoSpeed -c 4"
+	[ "$softWire" -eq 0 ] ||
+		planLine "kldunload softwire   (the pull of GPIO$misoPin is put back)"
 	[ "$noWire" -eq 0 ] ||
 		planLine "gpioctl -c $misoPin IN; sysctl dev.gpio.0.pin.$misoPin.function=alt4   (pull off, alt4 again)"
 	planLine "kldunload rpiauxspi; kldunload spigen   (only the ones loaded here)"
@@ -126,8 +162,9 @@ plan() {
 
 needUint RPISOC_CYCLES "$cycles"
 needUint RPISOC_SPI_SPEED "$speed"
-needUint RPISOC_SPI_SLOW "$slowSpeed"
+for r in $slowSpeeds; do needUint RPISOC_SPI_SLOW "$r"; done
 needUint RPISOC_PULL_DELAY "$pullDelay"
+needUint RPISOC_MIRROR_MS "$mirrorMs"
 [ "$dry" -eq 0 ] || plan
 toolInit auxspi-loop
 requireRoot
@@ -144,11 +181,30 @@ uartState() {
 
 uartSame() { [ "$(uartState)" = "$uartBefore" ]; }
 
-# firstSpigen: the first /dev/spigen* node, nothing when there is none.
-firstSpigen() {
-	for f in /dev/spigen*; do
-		[ ! -e "$f" ] || { printf '%s\n' "$f"; return 0; }
+# auxSpibus: the units of the spibuses whose controller is an auxiliary SPI
+# (a board with SPI0 enabled has a spibus of that one too).
+auxSpibus() {
+	for u in 0 1 2 3 4 5 6 7; do
+		spi=$(sysctl -n "dev.spibus.$u.%parent" 2>/dev/null) || continue
+		case "$(sysctl -n "dev.spi.${spi#spi}.%desc" 2>/dev/null)" in
+		*auxiliary*) printf '%s\n' "$u" ;;
+		esac
 	done
+}
+
+# firstSpigen: the first spigen node (spigen<spibus>.<cs>) on an auxiliary
+# controller, nothing when there is none.
+firstSpigen() {
+	for u in $(auxSpibus); do
+		for f in "$devDir/spigen$u".*; do
+			[ ! -e "$f" ] || { printf '%s\n' "$f"; return 0; }
+		done
+	done
+}
+
+# spigenThere: spigen is loaded, or part of the kernel as in the armv7 GENERIC.
+spigenThere() {
+	moduleLoaded spigen || kldstat -q -m spibus/spigen >/dev/null 2>&1
 }
 
 # pinsAlt4: GPIO18 to 21 read alt4; the first other one is named.
@@ -162,20 +218,11 @@ pinsAlt4() {
 	done
 }
 
-# pattern N: N bytes in hex, "a5 dc 13 ...", never all equal for N > 1.
-pattern() {
-	awk -v n="$1" 'BEGIN {
-		for (i = 0; i < n; i++)
-			printf "%s%02x", (i ? " " : ""), (165 + i * 37) % 256
-		printf "\n"
-	}'
-}
-
 # spiEcho MODE N HEX: the N bytes spi(8) read back, in lower case,
 # space-separated; nothing when it fails.
 spiEcho() {
 	printf '%s\n' "$3" |
-	    spi -A -d rw -f "$dev" -m "$1" -s "$speed" -c "$2" 2>/dev/null |
+	    spi -A -d rw -f "$dev" -m "$1" -s "$echoSpeed" -c "$2" 2>/dev/null |
 	    tr 'A-F\n' 'a-f ' | awk '{ $1 = $1; print }'
 }
 
@@ -192,7 +239,7 @@ repeatByte() {
 # mode and length.  Without FILL the bytes sent must come back, with FILL
 # (ff or 00) every byte must be that one.
 echoOne() {
-	sent=$(pattern "$2")
+	sent=$(hexPattern "$2")
 	want=$sent
 	[ -z "${3:-}" ] || want=$(repeatByte "$3" "$2")
 	got=$(spiEcho "$1" "$2" "$sent")
@@ -257,9 +304,61 @@ misoPull() {
 	fi
 }
 
+# pickSlow: the first of slowSpeeds a transfer succeeds at.
+pickSlow() {
+	for slowSpeed in $slowSpeeds; do
+		echo 00 | spi -A -d w -f "$dev" -m 0 -s "$slowSpeed" -c 1 \
+		    >/dev/null 2>&1 && return 0
+	done
+}
+
+# mirrorStop: end the mirror (safe when none runs) and keep its report.
+mirrorStop() {
+	sysctl hw.softwire.mirror=stop >/dev/null 2>&1
+	mirrorStats=$(sysctl -n hw.softwire.mirror 2>/dev/null)
+	return 0
+}
+
+# mirrorField KEY: a value of the mirror's report, empty when absent.
+mirrorField() {
+	printf '%s\n' "$mirrorStats" | awk -v k="$1" '{
+		for (i = 1; i <= NF; i++)
+			if (index($i, k "=") == 1) { print substr($i, length(k) + 2); exit }
+	}'
+}
+
+# softOne MODE N: one echo transfer with the mirror running around it; the
+# edges followed and the slowest pass are summed for the RESULT line.
+softOne() {
+	if ! sysctl "hw.softwire.mirror=$mosiPin $misoPin $mirrorMs" >/dev/null 2>&1; then
+		echoFail=$((echoFail + 1))
+		stepDone "echo-m$1-n$2" 1 "mode=$1 bytes=$2 hw.softwire.mirror refused the start"
+		return 1
+	fi
+	echoOne "$1" "$2"
+	mirrorStop
+	softChanges=$(mirrorField changes)
+	softWorst=$(mirrorField worstNs)
+	if [ "$(mirrorField state)" != "done" ] || ! isNumber "$softChanges" || ! isNumber "$softWorst"; then
+		stepDone "mirror-m$1-n$2" 1 "mirror report unusable: '$mirrorStats'"
+		return 1
+	fi
+	mirrorChanges=$((mirrorChanges + softChanges))
+	! numGt "$softWorst" "$mirrorWorst" || mirrorWorst=$softWorst
+}
+
+# softAll: the 16 transfers of modes 0 to 3 and every length through the mirror.
+softAll() {
+	for m in 0 1 2 3; do
+		for n in $lengths; do
+			softOne "$m" "$n"
+		done
+	done
+}
+
 # spiLoop: back-to-back 64-byte transfers at the slow speed until killed.
 spiLoop() {
-	sent=$(pattern 64)
+	sent=$(hexPattern 64)
 	while :; do
 		printf '%s\n' "$sent" | spi -A -d w -f "$dev" -m 0 \
 		    -s "$slowSpeed" -c 64 >/dev/null 2>&1 || sleep 1
@@ -296,7 +395,7 @@ stepDone uart 0 "state recorded ($(printf '%s\n' "$uartBefore" | wc -l | tr -d '
 loaded=""
 loadModule rpiauxspi
 stepMust load $? "rpiauxspi loaded"
-if ! moduleLoaded spigen; then
+if ! spigenThere; then
 	loadModule spigen
 	stepMust loadSpigen $? "spigen loaded"
 	loaded=spigen
@@ -310,7 +409,14 @@ else
 	stepMust device 1 "no spigen device (set RPISOC_SPIGEN)"
 fi
 
-if [ "$noWire" -eq 1 ]; then
+[ "$softWire$activity" = 00 ] || pickSlow
+if [ "$softWire" -eq 1 ]; then
+	loadModule softwire
+	stepMust loadSoftwire $? "softwire loaded (the mirror runs GPIO$mosiPin to GPIO$misoPin)"
+	onCleanup mirrorStop
+	echoSpeed=$slowSpeed
+	softAll
+elif [ "$noWire" -eq 1 ]; then
 	onCleanup misoRestore
 	misoPull up
 	allModes ff pullUp
@@ -329,7 +435,9 @@ fi
 cycleModule rpiauxspi "$cycles" "$cycleDelay" uartSame
 stepDone cycles $rpisocCycleFail "$cycles unload/load cycles, uart state equal after each"
 dev=${RPISOC_SPIGEN:-$(firstSpigen)}
-if [ "$noWire" -eq 1 ]; then
+if [ "$softWire" -eq 1 ]; then
+	softOne 0 4
+elif [ "$noWire" -eq 1 ]; then
 	echoOne 0 4 00 pullDown
 else
 	echoOne 0 4
@@ -344,5 +452,10 @@ stepDone uartAfter $? "mini UART and Bluetooth state equal to the one before"
 
 unloadModule rpiauxspi
 stepDone unload $? "rpiauxspi unloaded"
+if [ "$softWire" -eq 1 ]; then
+	unloadModule softwire
+	stepDone unloadSoftwire $? "softwire unloaded, the pull of GPIO$misoPin is back as it was"
+	addExtra "softWire=1 mirrorChanges=$mirrorChanges mirrorWorstNs=$mirrorWorst slowHz=$slowSpeed"
+fi
 addExtra "noWire=$noWire cycles=$cycles speed=$speed echoFail=$echoFail${loaded:+ loadedHere=$loaded}"
 toolFinish

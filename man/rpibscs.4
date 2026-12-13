@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 11, 2026
+.Dd December 13, 2026
 .Dt RPIBSCS 4
 .Os
 .Sh NAME
@@ -26,7 +26,7 @@ sysctl hw.rpibscs.enable=1
 The
 .Nm
 driver runs the BSC/SPI slave block of the BCM2835 family
-.Pq Raspberry Pi 3 Model B, Zero 2 W and Pi 4
+.Pq Raspberry Pi 2 Model B v1.1, 3 Model B, Zero 2 W and 4 Model B
 in its I2C mode, so that another controller can address the board as a
 peripheral with a 7-bit address.
 Bytes the master writes are read from
@@ -44,9 +44,9 @@ The driver never changes the function of a pin.
 .Pp
 The SDA and SCL pins must already be in alternate function 3, set by
 the user or the firmware before enabling:
-.Bl -column "Pi 3 B, Zero 2 W" "SDA" "SCL" -offset indent
+.Bl -column "Pi 2 B, Pi 3 B, Zero 2 W" "SDA" "SCL" -offset indent
 .It Em Board Ta Em SDA Ta Em SCL
-.It Pi 3 B, Zero 2 W Ta GPIO18 Ta GPIO19
+.It Pi 2 B, Pi 3 B, Zero 2 W Ta GPIO18 Ta GPIO19
 .It Pi 4 Ta GPIO10 Ta GPIO11
 .El
 .Pp
@@ -183,11 +183,9 @@ driver was written by
 .An spagu .
 .Sh CAVEATS
 The register description in the vendor's chapter has unclear spots: the
-status flags are listed twice with different bit positions, how the error
-flags are cleared, and what the master reads when the transmit FIFO is
-empty.
-Transfers with a master have not been tested on a board; see
-.Pa docs/modules.md .
+status flags are listed twice with different bit positions, and how the
+error flags are cleared.
+A master that reads while nothing is queued receives the last byte again.
 .Pp
 The depth of the FIFOs is not stated, so a burst from the master at 400 kHz
 can overrun the receive FIFO between two polls.

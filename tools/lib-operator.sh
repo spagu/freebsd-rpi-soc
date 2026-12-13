@@ -25,6 +25,15 @@ absDiff() {
 	}'
 }
 
+# hexPattern N: N bytes in hex, "a5 dc 13 ...", never all equal for N > 1.
+hexPattern() {
+	awk -v n="$1" 'BEGIN {
+		for (i = 0; i < n; i++)
+			printf "%s%02x", (i ? " " : ""), (165 + i * 37) % 256
+		printf "\n"
+	}'
+}
+
 # stepDone NAME STATUS [DETAIL...]: one results line per step, counted as
 # one check; STATUS 0 is a pass.
 stepDone() {

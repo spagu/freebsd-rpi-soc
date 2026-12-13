@@ -49,12 +49,16 @@ for f in common/rpisoc_board common/rpisoc_gencmd common/rpisoc_fwtext common/rp
     rpiclk/rpiclk_calc rpiclk/rpiclk_hw \
     rpibscs/rpibscs_ring rpibscs/rpibscs_hw rpibscs/rpibscs_pin \
     rpibscs/rpibscs_ranges \
-    rpiauxspi/rpiauxspi_hw rpipmic/rpipmic_conv; do
+    rpiauxspi/rpiauxspi_hw rpipmic/rpipmic_conv \
+    ../tools/softwire/softwire_pull ../tools/softwire/softwire_mirror \
+    ../tools/softwire/softwire_i2c ../tools/softwire/softwire_args \
+    ../tools/softwire/softwire_text ../tools/softwire/softwire \
+    ../tools/softwire/softwire_run ../tools/softwire/softwire_sysctl; do
 	# shellcheck disable=SC2086
 	$cc $opts -D_KERNEL -DKLD_MODULE -nostdinc -ffreestanding -fsyntax-only \
 	    -std=gnu17 -Werror -Wall -Wstrict-prototypes -Wmissing-prototypes \
 	    -Wundef -Wno-pointer-sign -I"$build" -I"$sysdir" \
-	    -I"$drv/common" -I"$drv/$(dirname "$f")" \
+	    -I"$drv/common" -I"$drv/$(dirname "$f")" -I"$drv/rpibscs" \
 	    -include opt_global.h "$drv/$f.c" || { echo "kcheck: FAIL $f.c" >&2; fail=1; }
 done
 [ $fail -eq 0 ] && echo "kcheck: ok"

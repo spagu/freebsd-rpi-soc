@@ -9,6 +9,8 @@ runAdhoc() {
 	mkdir -p "$fake/tools" "$fake/driver/rpitemp"
 	cp "$tools/lib.sh" "$tools/lib-stats.sh" "$tools/lib-operator.sh" "$tools/lib-jumper.sh" "$fake/tools/"
 	: >"$fake/driver/rpitemp/rpitemp.ko"
+	mkdir -p "$fake/tools/softwire"
+	: >"$fake/tools/softwire/softwire.ko"
 	{ printf '. "$(dirname "$0")/lib.sh"\ntoolInit adhoc\n'; cat; } >"$fake/tools/adhoc.sh"
 	PATH="$work/bin:$PATH" sh "$fake/tools/adhoc.sh" >"$work/out" 2>&1
 	rc=$?
@@ -19,12 +21,14 @@ case_lib_modulePath() {
 	: >"$work/mods/foo.ko"
 	runAdhoc <<EOT
 modulePath rpitemp
+modulePath softwire
 RPISOC_MODDIR="$work/mods" modulePath foo
 RPISOC_MODDIR="$work/mods" modulePath bar
 RPISOC_MODDIR="$work/mods" modulePath rpitemp
 toolFinish
 EOT
 	expectOut "/fake/driver/rpitemp/rpitemp.ko"
+	expectOut "/fake/tools/softwire/softwire.ko"
 	expectOut "$work/mods/foo.ko"
 	expectOut '^bar$'
 }
