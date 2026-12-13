@@ -49,13 +49,12 @@
 # -a samples GPIO21 (SCLK), GPIO20 (MOSI) and GPIO18 (chip select 0) in
 # place with gpiocount -s while mode 0 transfers of 64 bytes run back to
 # back at RPISOC_SPI_SLOW (50000 Hz); each pin must show edges.  The
-# sampling rate through gpioc is far above that clock only on a fast
-# core [U], so a pin that shows none is a warning-level suspect, and the
-# step says how many edges it saw.  Needs tools/gpiocount (make gpiocount).
+# sampling rate through gpioc is about ten times that clock on a Zero 2 W
+# [M]; the step says how many edges it saw.  Needs tools/gpiocount (make gpiocount).
 #
-# spi(8) is run as: spi -f DEV -m MODE -s SPEED -C "hh hh ..." -v, and the
-# bytes after "Input" in its answer are the echo [U]: the output format is
-# not seen on a board yet, spiEcho is the one place to change.
+# spi(8) reads the bytes to send as hex from standard input and prints the
+# ones received as hex: spi -A -d rw -f DEV -m MODE -s SPEED -c COUNT.  (With
+# -C it drops what comes back.)
 #
 # Environment: RPISOC_SPIGEN, RPISOC_SPI_SPEED (Hz, default 1000000),
 # RPISOC_SPI_SLOW (Hz, -a, default 50000), RPISOC_CYCLES,
@@ -98,7 +97,7 @@ done
 planSpiLines() {
 	for m in 0 1 2 3; do
 		for n in $lengths; do
-			planLine "spi -f <spigen> -m $m -s $speed -C \"<$n bytes>\" -v"
+			planLine "echo \"<$n bytes>\" | spi -A -d rw -f <spigen> -m $m -s $speed -c $n"
 		done
 	done
 }
@@ -118,7 +117,7 @@ plan() {
 	[ "$activity" -eq 0 ] ||
 		planLine "gpiocount -s -e both 21, 20, 18 while spi -m 0 -s $slowSpeed runs 64 bytes in a loop"
 	planLine "$cycles x (kldunload rpiauxspi; kldload rpiauxspi; compare uart state)"
-	planLine "spi -f <spigen> -m 0 -s $speed -C \"<4 bytes>\" -v"
+	planLine "echo \"<4 bytes>\" | spi -A -d rw -f <spigen> -m 0 -s $speed -c 4"
 	[ "$noWire" -eq 0 ] ||
 		planLine "gpioctl -c $misoPin IN; sysctl dev.gpio.0.pin.$misoPin.function=alt4   (pull off, alt4 again)"
 	planLine "kldunload rpiauxspi; kldunload spigen   (only the ones loaded here)"
@@ -172,22 +171,12 @@ pattern() {
 	}'
 }
 
-# spiEcho MODE HEX: the bytes spi(8) read back, in lower case, space-separated.
+# spiEcho MODE N HEX: the N bytes spi(8) read back, in lower case,
+# space-separated; nothing when it fails.
 spiEcho() {
-	spi -f "$dev" -m "$1" -s "$speed" -C "$2" -v 2>&1 |
-	    awk 'tolower($0) ~ /input/ {
-		sub(/^[^:]*:/, "")
-		out = out " " $0
-	    } END {
-		n = split(tolower(out), w, /[ \t]+/)
-		s = ""
-		for (i = 1; i <= n; i++) {
-			sub(/^0x/, "", w[i])
-			if (w[i] ~ /^[0-9a-f][0-9a-f]$/)
-				s = s (s == "" ? "" : " ") w[i]
-		}
-		print s
-	    }'
+	printf '%s\n' "$3" |
+	    spi -A -d rw -f "$dev" -m "$1" -s "$speed" -c "$2" 2>/dev/null |
+	    tr 'A-F\n' 'a-f ' | awk '{ $1 = $1; print }'
 }
 
 # repeatByte HEX N: N copies of the byte HEX, space-separated.
@@ -206,7 +195,7 @@ echoOne() {
 	sent=$(pattern "$2")
 	want=$sent
 	[ -z "${3:-}" ] || want=$(repeatByte "$3" "$2")
-	got=$(spiEcho "$1" "$sent")
+	got=$(spiEcho "$1" "$2" "$sent")
 	if [ "$got" = "$want" ]; then
 		stepDone "${4:-echo}-m$1-n$2" 0 "mode=$1 bytes=$2"
 	else
@@ -272,7 +261,8 @@ misoPull() {
 spiLoop() {
 	sent=$(pattern 64)
 	while :; do
-		spi -f "$dev" -m 0 -s "$slowSpeed" -C "$sent" >/dev/null 2>&1 || sleep 1
+		printf '%s\n' "$sent" | spi -A -d w -f "$dev" -m 0 \
+		    -s "$slowSpeed" -c 64 >/dev/null 2>&1 || sleep 1
 	done
 }
 

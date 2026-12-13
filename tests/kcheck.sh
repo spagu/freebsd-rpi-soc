@@ -44,7 +44,7 @@ for f in common/rpisoc_board common/rpisoc_gencmd common/rpisoc_fwtext common/rp
     rpipower/rpipower_throttled rpifreq/rpifreq rpifreq/rpifreq_fw \
     rpifreq/rpifreq_mbox rpipower/rpipower rpipower/rpipower_sysctl rpitemp/rpitemp_conv rpitemp/rpitemp_hw \
     rpifreq/rpifreq_prop rpifreq/rpifreq_levels rpifreq/rpifreq_mbox_hw \
-    rpiwdog/rpiwdog_hw rpirng/rpirng_hw \
+    rpiwdog/rpiwdog_hw rpirng/rpirng_hw rpirng/rpirng rpirng/rpirng_sysctl \
     rpipower/rpipower_dom rpipower/rpipower_prop rpigio/rpigio_rule \
     rpiclk/rpiclk_calc rpiclk/rpiclk_hw \
     rpibscs/rpibscs_ring rpibscs/rpibscs_hw rpibscs/rpibscs_pin \

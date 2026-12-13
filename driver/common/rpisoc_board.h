@@ -120,7 +120,9 @@ struct rpisocProfile {
 	const char		*match;
 	struct rpisocTempProfile temp;
 	uint64_t		wdogBase;	/* power management block */
-	uint64_t		rngBase;	/* RNG200 block */
+	uint64_t		rngBase;	/* RNG block rpirng reads itself */
+	bool			rngBcm2835;	/* its layout: BCM2835, else
+						   RNG200 */
 	uint64_t		mboxBase;	/* VideoCore mailbox */
 	struct rpisocDmaWindow	mboxDma;	/* buffers handed to it */
 	struct rpisocGioProfile	gio;		/* GIO bank 0 (rpigio) */

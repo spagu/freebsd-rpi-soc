@@ -111,7 +111,7 @@ main(void)
 	CHECK(p != NULL && p->temp.reg == 0x200);
 	CHECK(p != NULL && p->temp.slope == -550 && p->temp.offset == 450000);
 	CHECK(p != NULL && p->wdogBase == 0x107d200000UL);
-	CHECK(p != NULL && p->rngBase == 0x107d208000UL);
+	CHECK(p != NULL && p->rngBase == 0x107d208000UL && !p->rngBcm2835);
 	CHECK(p != NULL && p->mboxBase == 0x107c013880UL);
 	CHECK(p != NULL && p->mboxDma.cpuBase == 0 &&
 	    p->mboxDma.size == 0x40000000UL &&
@@ -189,7 +189,8 @@ main(void)
 	CHECK(p != NULL && p->board == RPISOC_BOARD_PI2);
 	CHECK(p != NULL && strcmp(p->name, "Raspberry Pi 2 Model B") == 0);
 	CHECK(p != NULL && p->temp.base == 0 && p->wdogBase == 0 &&
-	    p->rngBase == 0 && p->mboxBase == 0);
+	    p->rngBase == 0x3f104000UL && p->rngBcm2835 &&
+	    p->mboxBase == 0);
 	CHECK(p != NULL && p->temp.reg == 0x04 && p->temp.validMask == 1u << 10);
 	CHECK(p != NULL && p->temp.slope == -538 && p->temp.offset == 407000);
 	CHECK(p != NULL && p->powerIdMask == 0x1ffu);

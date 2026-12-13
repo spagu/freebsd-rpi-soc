@@ -3,17 +3,17 @@
 .\"
 .\" Copyright (c) 2026 spagu
 .\"
-.Dd December 3, 2026
+.Dd December 12, 2026
 .Dt RPIRNG 4
 .Os
 .Sh NAME
 .Nm rpirng
-.Nd Raspberry Pi 5 hardware random number generator driver
+.Nd Raspberry Pi hardware random number generator for random(4)
 .Sh SYNOPSIS
-To load the driver as a module at boot time, place the following line in
-.Xr loader.conf 5 :
+To load the module at boot time, place the following line in
+.Xr rc.conf 5 :
 .Bd -literal -offset indent
-rpirng_load="YES"
+kld_list="rpirng"
 .Ed
 .Pp
 To load it by hand:
@@ -21,35 +21,56 @@ To load it by hand:
 .Sh DESCRIPTION
 The
 .Nm
-driver registers the RNG200 block of the Raspberry Pi 5 as a pure entropy
-source for
-.Xr random 4 .
-The generator polls it, so the module runs no timer of its own.
-.Pp
-The register layout is that of the
-.Dq brcm,bcm2711-rng200
-configuration of the kernel's
-bcmrng driver: control at 0x00 with the enable bit 0, data at 0x20 and the
-word count at 0x24 masked with 0xff.
-Starting the source sets the enable bit and leaves the other control bits
-alone.
-Unloading restores the control value saved at load.
-.Pp
-Each read takes only the words the FIFO holds at that moment and never
-waits.
-After ten empty reads in a row the block is stopped and started again, and
-the restart is counted.
-Unlike bcmrng,
-the driver does not give up after a second stalled round, so a dead block
-is restarted again every ten reads.
-.Sh HARDWARE
-The
+module makes
+.Xr random 4
+use the hardware random number generator of the Raspberry Pi.
+It works in one of two modes, chosen when it loads and shown in
+.Va hw.rpirng.mode :
+.Bl -tag -width "bcmrng"
+.It Li bcmrng
+The kernel's bcmrng driver reads the generator, but it never registers an
+entropy source, so
+.Xr random 4
+drops its data.
 .Nm
-driver is meant for the Raspberry Pi 5 Model B.
+registers the source in its place and does not touch the hardware.
+If the kernel's driver registers a source itself, the load fails with
+.Er EEXIST .
+.It Li own
+The kernel has no driver for the generator.
+.Nm
+reads it, whenever
+.Xr random 4
+asks for data, and registers the source.
+.El
+.Pp
+In mode
+.Li own
+a read takes what the hardware holds at that moment and never waits.
+A generator that stays empty for too long is stopped and started again, and
+the restart is counted.
+Unloading removes the source and puts the registers back as they were.
+.Sh HARDWARE
+.Bl -column "Raspberry Pi 2 Model B v1.1" "bcmrng" -compact
+.It Sy Board Ta Sy Mode
+.It Raspberry Pi 5 Model B Ta own
+.It Raspberry Pi 4 Model B Ta bcmrng
+.It Raspberry Pi 3 Model B Ta bcmrng
+.It Raspberry Pi Zero 2 W Ta bcmrng
+.It Raspberry Pi 2 Model B v1.1 Ta own
+.El
 .Sh LOADER TUNABLES
 The module has no loader tunables.
 .Sh SYSCTL VARIABLES
+The counters exist in mode
+.Li own
+only and start from zero at each load.
 .Bl -tag -width "hw.rpirng.resets"
+.It Va hw.rpirng.mode
+(read-only, string)
+.Li own
+or
+.Li bcmrng .
 .It Va hw.rpirng.bytes
 (read-only, 64-bit unsigned integer)
 Bytes delivered to
@@ -61,12 +82,17 @@ Stops and restarts after a stall.
 (read-only, 64-bit unsigned integer)
 Reads that found the FIFO empty.
 .El
+.Sh EXAMPLES
+Check that the source is in use:
+.Bd -literal -offset indent
+sysctl hw.rpirng.mode kern.random.random_sources
+.Ed
 .Sh SEE ALSO
 .Xr random 4 ,
 .Xr rpifreq 4 ,
 .Xr rpitemp 4 ,
 .Xr rpiwdog 4 ,
-.Xr loader.conf 5 ,
+.Xr rc.conf 5 ,
 .Xr sysctl 8
 .Sh HISTORY
 The
@@ -80,13 +106,11 @@ The
 driver was written by
 .An spagu .
 .Sh CAVEATS
-The block's address and kind
-.Pq Dq brcm,bcm2711-rng200
-come from the device tree the Pi 5's firmware leaves on the boot
-partition.
-Loaded on a Pi 5, the module was listed as a
-.Xr random 4
-source and delivered bytes without a stall restart.
+Do not load the module from
+.Xr loader.conf 5 :
+the kernel's driver is not attached that early, and on the boards that use
+it the load fails with
+.Er ENXIO .
 .Pp
 The module depends on
 .Dq random_harvestq .

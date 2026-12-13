@@ -26,8 +26,9 @@ How it was measured
   figure is at hand.
 
 Tested
-  Compiles as bcm283x_clkman.ko against 15.1.  Not run: the driver is built
-  into arm64 GENERIC, so the change needs a test kernel.
+  Raspberry Pi 4 Model B Rev 1.4, 15.1-RELEASE arm64, GENERIC built with
+  this change: the same three settings give 100.001, 400.005 and
+  1000.013 Hz, duty cycle 25.000, 49.999 and 75.002 %.
 
 --- a/sys/arm/broadcom/bcm2835/bcm2835_clkman.c
 +++ b/sys/arm/broadcom/bcm2835/bcm2835_clkman.c

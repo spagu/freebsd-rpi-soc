@@ -16,22 +16,28 @@
 
 #include "rpirng_hw.h"
 
+struct random_source;
+
 struct rpirngSoftc {
 	struct mtx		mtx;		/* spin: rs_read runs in an epoch */
 	volatile uint32_t	*regs;		/* NULL until mapped */
 	uint64_t		paddr;		/* what `regs` maps */
-	uint32_t		savedCtrl;	/* control register before load */
+	const struct rpirngLayout *lay;		/* of `regs` */
+	struct rpirngSaved	saved;		/* registers before load */
+	const struct random_source *source;	/* what we registered, or NULL */
 	struct rpirngStat	stat;
 	int			mtxReady;
 	int			started;	/* RBGEN set by us */
-	int			registered;	/* known to random(4) */
 	struct sysctl_ctx_list	sysctlCtx;
 	int			sysctlReady;
 };
 
 extern struct rpirngSoftc rpirng;
 
-/* hw.rpirng.{bytes,resets,empty}; rpirngSysctlDetach() undoes Attach. */
+/*
+ * hw.rpirng.mode, and with own registers bytes, resets and empty;
+ * rpirngSysctlDetach() undoes Attach.
+ */
 void	rpirngSysctlAttach(struct rpirngSoftc *sc);
 void	rpirngSysctlDetach(struct rpirngSoftc *sc);
 

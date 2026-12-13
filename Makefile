@@ -6,8 +6,8 @@
 SYSDIR ?=	/usr/src/sys
 
 # The same split as driver/Makefile: the Pi 5 modules are arm64 only.
-PI5_MODULES !=	case `uname -p` in armv7) ;; *) echo rpifreq rpiwdog rpirng rpigio ;; esac
-MODULES =	rpitemp rpipower rpiclk rpibscs rpiauxspi rpipmic $(PI5_MODULES)
+PI5_MODULES !=	case `uname -p` in armv7) ;; *) echo rpifreq rpiwdog rpigio ;; esac
+MODULES =	rpitemp rpipower rpirng rpiclk rpibscs rpiauxspi rpipmic $(PI5_MODULES)
 
 # Install layout; DESTDIR is prepended to both (staging, packaging).
 KMODDIR ?=	/boot/modules

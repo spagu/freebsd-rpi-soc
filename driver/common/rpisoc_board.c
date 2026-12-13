@@ -216,6 +216,9 @@ static const struct rpisocProfile rpisocProfiles[] = {
 			.busBase = RPISOC_BSCS_BUS,
 			.pin = { 18, 19, 20, 21 },
 		},
+		/* rng@7e104000 [M: ofwdump]; armv7 GENERIC has no driver. */
+		.rngBase = 0x3f104000UL,
+		.rngBcm2835 = true,
 		.powerIdMask = RPISOC_POWER_IDS_VENDOR,
 		.gpclk = {
 			.oscHz = RPISOC_GPCLK_OSC_2835,

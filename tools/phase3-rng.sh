@@ -1,16 +1,20 @@
 #!/bin/sh
-# Phase 3, Pi 5: rpirng feeds random(4).
+# Phase 3, every board: rpirng feeds random(4).
 #
 # Loads rpirng and checks:
 #   - the source is registered: kern.random.random_sources contains
-#     RPISOC_RNG_IDENT ("RNG200") or kern.random.harvest.mask_symbolic
-#     contains PURE_BROADCOM;
-#   - after RPISOC_RNG_BYTES (65536) bytes are read from /dev/random,
-#     hw.rpirng.bytes grows within RPISOC_RNG_WAIT (30) seconds (random(4)
-#     polls pure sources on its own schedule, so the script polls the
-#     counter once a second) [U: whether a read triggers the poll];
-#   - hw.rpirng.resets did not change (no stall restart);
-#   - hw.rpirng.empty is reported (the delta is printed, not judged);
+#     RPISOC_RNG_IDENT ("Raspberry Pi") or
+#     kern.random.harvest.mask_symbolic contains PURE_BROADCOM;
+#   - hw.rpirng.mode reads own or bcmrng;
+#   - mode own (Pi 5, Pi 2): after RPISOC_RNG_BYTES (65536) bytes are read
+#     from /dev/random, hw.rpirng.bytes grows within RPISOC_RNG_WAIT (30)
+#     seconds (random(4) polls the source on its own schedule, so the
+#     script polls the counter once a second), hw.rpirng.resets did not
+#     change (no stall restart) and hw.rpirng.empty is reported (the delta
+#     is printed, not judged);
+#   - mode bcmrng (Pi 4, Pi 3, Zero 2 W): the kernel's driver reads the
+#     block and the module keeps no counters, so only the source, the
+#     harvest mask bit and /dev/random are checked;
 #   - unload succeeds, the source is gone from the list, /dev/random still
 #     delivers bytes.
 #
@@ -23,7 +27,7 @@ toolInit phase3-rng
 
 readBytes=${RPISOC_RNG_BYTES:-65536}
 waitSeconds=${RPISOC_RNG_WAIT:-30}
-ident=${RPISOC_RNG_IDENT:-RNG200}
+ident=${RPISOC_RNG_IDENT:-Raspberry Pi}
 randomDev=${RPISOC_RANDOM_DEV:-/dev/random}
 
 # sourceListed: rpirng shows in the random(4) source list or harvest mask.
@@ -45,6 +49,47 @@ countersReadable() {
 	[ -n "$bytes0" ] && [ -n "$resets0" ] && [ -n "$empty0" ]
 }
 
+# maskSet: random(4) accepts data of this source.
+maskSet() {
+	case "$(sysctl -n kern.random.harvest.mask_symbolic 2>/dev/null)" in
+	*PURE_BROADCOM*) return 0 ;;
+	esac
+	return 1
+}
+
+modeKnown() { [ "$mode" = own ] || [ "$mode" = bcmrng ]; }
+
+# checkCounters: mode own, the block is read by the module.
+checkCounters() {
+	bytes0=$(readNumber hw.rpirng.bytes)
+	resets0=$(readNumber hw.rpirng.resets)
+	empty0=$(readNumber hw.rpirng.empty)
+	mustPass "hw.rpirng counters readable" countersReadable
+
+	check "read $readBytes bytes from $randomDev" readRandom
+	bytes1=$bytes0
+	i=0
+	while [ "$i" -lt "$waitSeconds" ] && ! numGt "$bytes1" "$bytes0"; do
+		i=$((i + 1))
+		sleep 1
+		bytes1=$(readNumber hw.rpirng.bytes) || bytes1=$bytes0
+	done
+	resets1=$(readNumber hw.rpirng.resets) || resets1=na
+	empty1=$(readNumber hw.rpirng.empty) || empty1=na
+	check "hw.rpirng.bytes grew ($bytes0 -> $bytes1)" \
+	    numGt "$bytes1" "$bytes0"
+	check "hw.rpirng.resets unchanged ($resets0 -> $resets1)" \
+	    numEq "$resets1" "$resets0"
+	logInfo "empty reads: $empty0 -> $empty1"
+	addExtra "bytes=$bytes0:$bytes1 resets=$resets0:$resets1 empty=$empty0:$empty1"
+}
+
+# checkBcmrng: mode bcmrng, the kernel's driver reads the block.
+checkBcmrng() {
+	check "random(4) accepts the source's data" maskSet
+	check "read $readBytes bytes from $randomDev" readRandom
+}
+
 needUint RPISOC_RNG_BYTES "$readBytes"
 needUint RPISOC_RNG_WAIT "$waitSeconds"
 requireRoot
@@ -52,25 +97,14 @@ requireRoot
 mustPass "rpirng loads" loadModule rpirng
 check "rpirng is a registered random(4) source" sourceListed
 
-bytes0=$(readNumber hw.rpirng.bytes)
-resets0=$(readNumber hw.rpirng.resets)
-empty0=$(readNumber hw.rpirng.empty)
-mustPass "hw.rpirng counters readable" countersReadable
-
-check "read $readBytes bytes from $randomDev" readRandom
-bytes1=$bytes0
-i=0
-while [ "$i" -lt "$waitSeconds" ] && ! numGt "$bytes1" "$bytes0"; do
-	i=$((i + 1))
-	sleep 1
-	bytes1=$(readNumber hw.rpirng.bytes) || bytes1=$bytes0
-done
-resets1=$(readNumber hw.rpirng.resets) || resets1=na
-empty1=$(readNumber hw.rpirng.empty) || empty1=na
-check "hw.rpirng.bytes grew ($bytes0 -> $bytes1)" numGt "$bytes1" "$bytes0"
-check "hw.rpirng.resets unchanged ($resets0 -> $resets1)" \
-    numEq "$resets1" "$resets0"
-logInfo "empty reads: $empty0 -> $empty1"
+mode=$(sysctl -n hw.rpirng.mode 2>/dev/null)
+addExtra "mode=$mode"
+mustPass "hw.rpirng.mode is own or bcmrng ($mode)" modeKnown
+if [ "$mode" = own ]; then
+	checkCounters
+else
+	checkBcmrng
+fi
 
 check "rpirng unloads" unloadModule rpirng
 if sourceListed; then
@@ -80,5 +114,4 @@ else
 fi
 check "$randomDev still delivers after unload" readRandom
 
-addExtra "bytes=$bytes0:$bytes1 resets=$resets0:$resets1 empty=$empty0:$empty1"
 toolFinish

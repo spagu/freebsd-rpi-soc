@@ -9,14 +9,13 @@ gcBase() {
 	mkdir -p "$STUB_STATE/kenv" "$STUB_STATE/val" "$STUB_STATE/loaded"
 	echo "Raspberry Pi 5 Model B" >"$STUB_STATE/kenv/smbios.system.product"
 	v=$STUB_STATE/val
-	echo 00000000 >"$v/dev.rpifreq.0.board.model"
 	echo 00d04170 >"$v/dev.rpifreq.0.board.revision"
 	echo 100000001234abcd >"$v/dev.rpifreq.0.board.serial"
 	echo 02:00:5e:10:ff:0a >"$v/dev.rpifreq.0.board.mac"
 	echo 00000000 00000000 00000000 00000000 00000000 00000000 00000000 \
 	    00000000 >"$v/dev.rpifreq.0.board.customer_otp"
 	echo 0 >"$v/dev.rpifreq.0.throttled.raw"
-	echo 3232 >"$v/dev.rpifreq.0.pmic.temperature"
+	echo 50.1C >"$v/dev.rpifreq.0.pmic.temperature"
 	echo 3312 >"$v/dev.rpifreq.0.pmic.volts.3V3_SYS"
 	echo 4965 >"$v/dev.rpifreq.0.pmic.volts.EXT5V"
 	echo 93 >"$v/dev.rpifreq.0.pmic.amps.3V3_SYS"
@@ -33,6 +32,7 @@ case_gc_pass() {
 	expectRc 0
 	expectResult $gcName "pass=12 total=12"
 	expectOut 'STEP identity PASS'
+	expectOut 'pmic temperature 3233 decikelvin'
 	expectNoOut 1234abcd
 	expectOut 'STEP nodes PASS 5 nodes, 3 rails'
 	expectOut 'STEP rails PASS 3 rails'

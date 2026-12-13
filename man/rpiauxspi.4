@@ -124,11 +124,10 @@ driver was written by
 Register facts come from the BCM2835 ARM Peripherals datasheet.
 The datasheet disagrees with itself on the data register offsets and on the
 layout of the status register; the driver follows the register
-descriptions and uses only the status fields that do not overlap.
-That the CORE clock the firmware reports is the clock the datasheet calls
-the system clock, that the clock-in and clock-out edges refer to the clock
-after inversion, and which chip select pin each bit of the pattern drives,
-are not checked on a board; no transfer has been tested yet.
+descriptions for the data registers and the layout measured on a board for
+the status register.
+Which clock edge modes 2 and 3 use, and chip selects 1 and 2, have not been
+checked against a device.
 .Pp
 If the firmware changes the core clock with load, which was not checked,
 the SPI clock follows it; set

@@ -15,10 +15,11 @@
  * map at the head of the chapter lists IO at 0x90 and PEEK at 0x94 of
  * SPI1, the register descriptions give PEEK at 0x8c, IO at 0xa0..0xac
  * and TXHOLD at 0xb0..0xbc (and +0x40 for SPI2).  This code follows the
- * descriptions, which are internally consistent [U]: the loop-back test
- * on a board settles it.  The STAT layout has the same problem (bit
- * count 5:0 overlaps TX full, TX empty and RX empty), so only the
- * unambiguous fields are used: TX level, RX level and busy.
+ * descriptions, which a board confirmed: data leaves the pins when written
+ * to 0xa0 and 0xb0 and the receive level falls on a read of 0xa0 [M].  The
+ * STAT description overlaps itself (bit count 5:0 and the flags), and the
+ * level fields it gives are not where the block has them; the layout below
+ * is the measured one.
  */
 
 #ifndef _RPIAUXSPI_REG_H_
@@ -58,10 +59,16 @@
 /* CNTL1 [R]: shift in MS bit first; no interrupts, no extra CS time. */
 #define	RPIAUXSPI_CNTL1_MSBIN		(1u << 1)
 
-/* STAT [R]: only the fields that do not overlap. */
-#define	RPIAUXSPI_STAT_TXLEVEL_SHIFT	24
-#define	RPIAUXSPI_STAT_RXLEVEL_SHIFT	12
-#define	RPIAUXSPI_STAT_LEVEL_MASK	0xffu	/* 4-entry FIFOs: low bits */
+/*
+ * STAT [M]: read on a Zero 2 W during and after transfers of one and four
+ * bytes.  Bits 5:0 count the bits left in the beat.
+ */
+#define	RPIAUXSPI_STAT_TXLEVEL_SHIFT	28
+#define	RPIAUXSPI_STAT_RXLEVEL_SHIFT	20
+#define	RPIAUXSPI_STAT_LEVEL_MASK	0x7u	/* 0 to 4 entries */
+#define	RPIAUXSPI_STAT_TXEMPTY		(1u << 9)
+#define	RPIAUXSPI_STAT_RXFULL		(1u << 8)
+#define	RPIAUXSPI_STAT_RXEMPTY		(1u << 7)
 #define	RPIAUXSPI_STAT_BUSY		(1u << 6)
 
 /* TX word in variable-width mode [R]: bits 28:24 length, 23:0 data. */

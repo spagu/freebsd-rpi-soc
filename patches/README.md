@@ -14,9 +14,9 @@ patch -p1    < 0001-bcm2835-wdog-export-register-code.patch
 | `0001-bcm2835-wdog-export-register-code.patch` | `bcm2835_wdog.c`, `bcm2835_wdog.h` | ready for review |
 | `0002-bcm2835-rng-export-register-code.patch` | `bcm2835_rng.c`, new `bcm2835_rng.h` | ready for review |
 | `0003-bcm2835-wdog-bcm2712-pm-unverified.patch` | `bcm2835_wdog.c`, one line | **not to be sent**: partly checked, see below |
-| `0004-bcm2835-clkman-bcm2711-plld.patch` | `bcm2835_clkman.c` | compiles; needs a run in a test kernel on a Pi 4 |
+| `0004-bcm2835-clkman-bcm2711-plld.patch` | `bcm2835_clkman.c` | ready for review |
 | `0005-bcm2835-rng-register-source.patch` | `bcm2835_rng.c` | ready for review |
-| `0006-bcm2835-rng-register-source-after-0002.patch` | `bcm2835_rng.c` | the change of 0005 on top of 0002; not built yet |
+| `0006-bcm2835-rng-register-source-after-0002.patch` | `bcm2835_rng.c` | the change of 0005 on top of 0002; ready for review |
 
 0001, 0002 and 0003 apply to the FreeBSD 15.1 tree alone and in this order, without offset or fuzz **[M]**. 0004 applies alone. 0005 is a bug fix of its own for the plain tree. After 0002 use 0006 in its place: 0001, 0002 and 0006 apply in this order without offset or fuzz **[M]**.
 
@@ -46,15 +46,15 @@ Still not to be sent. The patch description repeats the open points.
 
 ## 0004: PWM clock of the Pi 4
 
-`bcm2835_clkman` divides the PWM clock from PLLD and takes PLLD as 500 MHz on every SoC **[R]**. On a Pi 4 every PWM frequency comes out 1.5 times too high with the right duty cycle **[M]** ([figures](../docs/modules.md#pwm-on-the-header-with-the-stock-driver)), which fits 750 MHz. The patch keeps the rate per compatible string: 500 MHz as before, 750 MHz for `brcm,bcm2711-cprman`. The 750 MHz is derived from the measurement; no vendor document with the figure is at hand **[U]**. Compiles against 15.1 **[M]**, not run: the driver is built into arm64 GENERIC. Check: a test kernel on a Pi 4, then `tools/pwm-check.sh`.
+`bcm2835_clkman` divides the PWM clock from PLLD and takes PLLD as 500 MHz on every SoC **[R]**. On a Pi 4 every PWM frequency comes out 1.5 times too high with the right duty cycle **[M]** ([figures](../docs/modules.md#pwm-on-the-header-with-the-stock-driver)), which fits 750 MHz. The patch keeps the rate per compatible string: 500 MHz as before, 750 MHz for `brcm,bcm2711-cprman`. The 750 MHz is derived from the measurement; no vendor document with the figure is at hand **[U]**. With the patch in a 15.1 GENERIC kernel on a Pi 4 `tools/pwm-check.sh` passes 16 of 16: 100.001, 400.005 and 1000.013 Hz **[M]**.
 
 ## 0005: bcm2835_rng registers its source
 
-Without `random_source_register()` random(4) drops everything the driver reads ([why](../docs/modules.md#the-stock-rng-driver-feeds-nothing)). The patch registers the source at attach and deregisters it after the callout is drained at detach. Measured as a module on a Pi 2 B: without the patch the driver harvests and nothing reaches random(4), with it 32 bytes arrive in 10 s, and 20 of 20 load and unload cycles pass **[M]**. Compiles with `-Werror` for armv7 **[M]**; not run in an arm64 kernel **[U]**.
+Without `random_source_register()` random(4) drops everything the driver reads ([why](../docs/modules.md#the-stock-rng-driver-feeds-nothing)). The patch registers the source at attach and deregisters it after the callout is drained at detach. Measured as a module on a Pi 2 B: without the patch the driver harvests and nothing reaches random(4), with it 32 bytes arrive in 10 s, and 20 of 20 load and unload cycles pass **[M]**. In a 15.1 arm64 GENERIC kernel on a Pi 4 the source is listed from boot and 40 bytes reach random(4) in 20 s **[M]**.
 
 ## 0006: the same after 0002
 
-0002 moves the attach code, so 0005 does not apply cleanly beside it. 0006 makes the same change in the functions 0002 adds, which covers the attachment without a device tree as well. Use either 0005 alone, or 0002 and 0006. Not built or run **[U]**.
+0002 moves the attach code, so 0005 does not apply cleanly beside it. 0006 makes the same change in the functions 0002 adds, which covers the attachment without a device tree as well. Use either 0005 alone, or 0002 and 0006. Run as a module on a Pi 5, through the attachment without a device tree: the source is listed, the harvest mask has the Broadcom bit, and both are gone after detach **[M]**.
 
 ## Verification
 
@@ -63,7 +63,7 @@ The points below are about 0001 to 0003.
 - Applied with `patch -p1 -C` and then `patch -p1` to copies of the three files of the 15.1 tree, alone and in series; the result matches the files that were built **[M]**. The same with BSD `patch(1)` on a Pi 4 against copies of its 15.1 sources **[M]**.
 - Built, never loaded: the patched `bcm2835_wdog.c` and `bcm2835_rng.c` with a small consumer that calls every exported function, as a throwaway kernel module against the 15.1 sources on a Pi 4, for aarch64, for armv7, and for aarch64 with `BCM2835_RNG_DEBUG_REGISTERS`, with the kernel's `-Werror`: no warnings **[M]**. The unpatched files build the same way with no warnings **[M]**.
 - 0001 and 0002 apply to FreeBSD main with `patch -p1`, alone and in series, without offset or fuzz; the three files they touch are the same in main as in 15.1 **[M]**. Added lines stay within 80 columns **[M]**.
-- Not run on any board with the patches applied: the register sequences are moved, not changed, but the attachment without a device tree and the new detach paths are **[U]** until a module uses them on a board.
+- Run on a Pi 5 as a module that uses the attachments without a device tree **[M]**: the watchdog attaches, a second attachment gets `EBUSY`, arming and disarming work and detach disarms; the RNG attaches, harvests and detaches; 20 of 20 cycles each. `bcm2835_rng.c` has `MODULE_DEPEND` on `randomdev`, a name nothing provides, so built as a module it loads only with that line removed. The device tree attachments have not run with the patches **[U]**.
 
 ## What changes in the modules once 0001 and 0002 are in the tree
 

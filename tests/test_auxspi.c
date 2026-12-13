@@ -148,11 +148,15 @@ testWords(void)
 static void
 testStat(void)
 {
-	uint32_t stat = (3u << 24) | (2u << 12) | RPIAUXSPI_STAT_BUSY | 0x1c;
+	/* Words read on a Zero 2 W: four bytes under way, then all received. */
+	uint32_t stat = 0x20200040, full = 0x00400300;
 
-	CHECK(rpiauxspiStatTxLevel(stat) == 3);
+	CHECK(rpiauxspiStatTxLevel(stat) == 2);
 	CHECK(rpiauxspiStatRxLevel(stat) == 2);
 	CHECK(rpiauxspiStatBusy(stat));
+	CHECK(rpiauxspiStatTxLevel(full) == 0);
+	CHECK(rpiauxspiStatRxLevel(full) == RPIAUXSPI_FIFO_DEPTH);
+	CHECK(!rpiauxspiStatBusy(full));
 	CHECK(!rpiauxspiStatBusy(0));
 	CHECK(rpiauxspiStatTxLevel(0) == 0 && rpiauxspiStatRxLevel(0) == 0);
 }

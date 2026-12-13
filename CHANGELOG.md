@@ -5,22 +5,27 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `rpirng` on every board: on the Pi 4, Pi 3 B and Zero 2 W it registers the entropy source the stock `bcm2835_rng` driver leaves out, so random(4) uses the hardware generator on an unmodified kernel; on the Pi 2 B it reads the generator itself. `hw.rpirng.mode` shows which.
 - Pi 2 Model B v1.1 (BCM2836, FreeBSD armv7): board profile `raspberrypi,2-model-b` (device tree coefficients −538, 407000; power ids 0 to 8; 19.2 MHz oscillator) and `brcm,bcm2836-thermal` in `rpitemp`. `make modules` and `make install` leave out the Pi 5 modules on armv7.
 - `docs/modules.md`: the armv7 GENERIC kernel is built without `bcm2835_rng`, and why.
 - `tools/gpiocount` (`make gpiocount`): frequency and duty cycle of a pin without a scope or counter. `-s` samples the level of the pin itself, whatever its function; without `-s` it counts edge events on an input wired to the output.
-- `patches/0004`: the stock PWM clock driver assumes 500 MHz on the Pi 4, so PWM runs 1.5 times too fast there. Compiles, not run.
-- `patches/0005`: the stock `bcm2835_rng` never registers its entropy source, so random(4) drops its data on the Pi 4, Zero 2 W, Pi 3 B and Pi 2 B. `patches/0006` is the same change for a tree with 0002.
-- `overlays/rpi-spi1-spigen.dts` (#3): SPI1 on GPIO18 to 21 with a spigen(4) device; `make overlays`, `make install-overlays`. No board has booted with it.
+- `patches/0004`: the stock PWM clock driver assumes 500 MHz on the Pi 4, so PWM runs 1.5 times too fast there.
+- `patches/0005`: the stock `bcm2835_rng` never registers its entropy source, so random(4) drops its data on the Pi 4, Zero 2 W, Pi 3 B and Pi 2 B. `patches/0006` is the same change for a tree with 0002. 0001, 0002 and 0006 ran as a module on a Pi 5.
+- `overlays/rpi-spi1-spigen.dts` (#3): SPI1 on GPIO18 to 21 with a spigen(4) device; `make overlays`, `make install-overlays`.
 - `tools/auxspi-loop.sh` (#3): `-w` tests SPI1 without a wire, `-a` looks for edges on SCLK, MOSI and chip select.
-- `rpifreq` (#6): read-only `dev.rpifreq.0.throttled.*`, `pmic.temperature`, `pmic.volts.<rail>` (mV), `pmic.amps.<rail>` (mA) and `board.{model,revision,serial,mac,customer_otp}` on the Pi 5, from the firmware through the module's own mailbox client. `tools/gencmd-check.sh` checks them. Not run on a Pi 5.
+- `rpifreq` (#6): read-only `dev.rpifreq.0.throttled.*`, `pmic.temperature`, `pmic.volts.<rail>` (mV), `pmic.amps.<rail>` (mA) and `board.{model,revision,serial,mac,customer_otp}` on the Pi 5, from the firmware through the module's own mailbox client. `tools/gencmd-check.sh` checks them.
 - `rpipower` (#6, step 2): `dev.rpipower.0.throttled.raw` and `.now.` / `.since_boot.` `{under_voltage, arm_freq_capped, throttled, soft_temp_limit}`, the firmware's `get_throttled` answer (bits 0-3 now, 16-19 since boot), read only. Only the fixed command is sent through `bcm2835_firmware_property()`; 1024-byte buffer on the heap; reads cached for 1 s. The nodes are created only when the firmware answers at attach (the Pi 4 firmware answers `EIO`: no nodes, module attaches, one log line). Shared code moved to `driver/common/rpisoc_gencmd.[ch]` (value buffer, reply decoder, `get_throttled` parser) and used by `tools/vcprop gencmd` too; `vcpropThrottledParse` and the `vcprop` gencmd constants are now `rpisoc*` / `RPISOC_*`. Host tests at 100% of `rpisoc_gencmd.c`; `make kcheck` covers it; man page `rpipower.4`. **[M]** On the Pi 3 B the module builds, the nodes read 0 like `vcprop gencmd get_throttled`, 20 of 20 load cycles; on the Pi 4 it logs the `EIO`, creates no nodes and attaches, 20 of 20. A nonzero flag has not been seen on a board.
 
 ### Changed
+- `rpirng`: load it from `kld_list` in `rc.conf`; from `loader.conf` it now refuses on the boards whose kernel has the stock driver.
 - `rpipower` and `rpifreq` share the code for the throttling flags (`driver/common/rpisoc_fwq.[ch]`).
 - `tools/clk-pin.sh` (#2) and `tools/pwm-check.sh` (#11) measure the pin with `gpiocount -s`, so they need neither a counter nor a wire; `-j PIN` uses a jumper wire to a free input. `RPISOC_READINGS` is gone.
 - README rewritten for installing and using the modules; measurements stay in `docs/modules.md`.
 
 ### Fixed
+- `rpiauxspi` (#3): every transfer timed out, because the datasheet puts the FIFO levels in the wrong bits of the status register. They are now read where the hardware has them.
+- `tools/auxspi-loop.sh` reads the received bytes with `spi -A -d rw`; `spi -C` drops them.
+- `tools/gencmd-check.sh` reads temperatures in the form `sysctl` prints them and accepts a firmware that gives no board model.
 - `rpiwdog`: timeouts ran 4.9 % long; the timer counts 62 500 ticks per second, not 65 536. `wdograte` compares with the same figure.
 - `rpiclk`: writing the value a unit already has succeeds; `enable=0` on a stopped unit without a source failed with `EINVAL`.
 - `tools/rtc-check.sh`: reads the boot time with FreeBSD's `sed`, and looks for `efirtc` in the saved boot messages too.
@@ -29,6 +34,12 @@ All notable changes to this project will be documented in this file.
 
 ### Tested
 
+- Zero 2 W with the SPI1 overlay (#3): `auxspi-loop.sh -w -a` 48 of 48, transfers of 1 to 64 bytes in modes 0 to 3, SCLK, MOSI and chip select 0 toggle. The check with a MOSI to MISO wire is still open.
+- Pi 5 (#6): `gencmd-check.sh` 12 of 12: throttling flags, PMIC temperature, 26 rails, serial number, MAC address, revision and customer OTP.
+- Pi 5: `rpiwdog` with the corrected tick rate, ratio 0.99998, 3 of 3.
+- Pi 2 B v1.1 and Pi 3 B, `bcm283x_pwm` with `dtoverlay=pwm` (#11): frequency and duty cycle right, 16 of 16.
+- Pi 4 with a 15.1 GENERIC kernel that has patches 0004 and 0005: PWM at the right frequency (#11), and the stock RNG driver feeds random(4) from boot.
+- `rpirng`: Pi 5 and Pi 2 B v1.1 11 of 11, Pi 4, Pi 3 B and Zero 2 W 9 of 9; on the Pi 4 and Pi 3 B the generator's data reaches random(4) with the module loaded and not without it.
 - Pi 2 B v1.1, 15.2-RELEASE armv7: `rpitemp` phase 4 10 of 10, `rpipower` phase 5 7 of 7 (read only), 20 of 20 load and unload cycles for each of the six modules, `vcprop gencmd` answers.
 - Pi 4, watchdog countdown rate (patch 0003 check 2), armed with `watchdog -t 8` and read kernel-side through `tools/wdogpeek`: 62 500 ticks/s, not the 65 536 that `bcmwd` and `rpiwdog` assume, 3 of 3 runs, residual 0.3 ticks or less; a timeout runs about 4.9 % longer than requested. `watchdog -t 0` disarmed it every time, no reset. The Pi 5 with `rpiwdog` gives the same rate, 3 of 3. 
 - Pi 4, `rpibscs` read-only (#4): builds on the board, attach writes no register and changes no pin, block at `0xfe214000` and GPIO at `0xfe200000`, `regs` at the reset values (`CR` 0, `SLV` 0, `FR` `0x12`, `RSR` 0), GPIO8 to 11 and GPIO18 to 21 all `input` before and after, 20 of 20 load and unload cycles with nothing left behind, Wi-Fi up. The enabled path and the master-side checks are still open.
@@ -39,7 +50,7 @@ All notable changes to this project will be documented in this file.
 - Zero 2 W, `bcm283x_pwm` with `dtoverlay=pwm` (#11): frequency and duty cycle right.
 - Pi 5 without `force_turbo`: the firmware keeps 1500 MHz under load, `rpifreq` sets 2400 MHz.
 - Pi 4, `bcm283x_pwm` with `dtoverlay=pwm` (#11): duty cycle right, frequency 1.5 times too high (patch 0004).
-- Pi 2 B v1.1: `rpiauxspi` attaches SPI1 with the pins on alt4 (#3), no transfer run; `vcprop` reads serial, MAC, revision and customer OTP (#5); a kernel with `bcm2835_rng` built in boots and attaches `bcmrng0` (#12).
+- Pi 2 B v1.1: `rpiauxspi` attaches SPI1 with the pins on alt4 (#3); `vcprop` reads serial, MAC, revision and customer OTP (#5); a kernel with `bcm2835_rng` built in boots and attaches `bcmrng0` (#12).
 - Pi 3 B, `rpibscs` read-only (#4): loads, block at `0x3f214000` and GPIO at `0x3f200000` (translated from `0x7e214000` and `0x7e200000`), `regs` read as the reset values (`CR` 0, `SLV` 0, `FR` `0x12`, `RSR` 0), GPIO18 to 21 `input` before, loaded and after; 20 of 20 load and unload cycles, `kldstat` identical, Wi-Fi associated. The enabled path was not run.
 - Pi 3 B, `rpiauxspi` attach refusal path (#3): the device tree has the mini UART `okay` and both aux SPI nodes `disabled`; the module loads and both controllers refuse before any register access (GPIO 21 `input`, GPIO 42 `alt0`, message naming `dev.gpio.0.pin.N.function=alt4`, `ENXIO`), `AUX_ENABLES` never touched, pins unchanged, 20 of 20 load and unload cycles, Wi-Fi associated. The attached path and loop-back were not run (needs the owner to set the pins).
 

@@ -206,28 +206,27 @@ echo "ofwdump $*" >>"$S/calls"
 cat "$S/ofw.status"
 EOF2
 
-# spi -f DEV -m MODE -s SPEED -C "hex" -v: prints the command bytes back the
-# way spi(8) is expected to, unless $S/spi.mode.N holds another answer
+# spi -A -d rw|w -f DEV -m MODE -s SPEED -c COUNT: hex in on stdin, hex out
+# for rw, like spi(8): the bytes come back unless $S/spi.mode.N holds another
+# answer; spi.upper prints them in upper case, spi.fail refuses
 stub spi <<'EOF2'
 echo "spi $*" >>"$S/calls"
+d=
 while [ $# -gt 0 ]; do
-	case "$1" in -m) m=$2 ;; -C) c=$2 ;; esac
+	case "$1" in -m) m=$2 ;; -d) d=$2 ;; esac
 	shift
 done
+read -r c
 [ ! -f "$S/spi.fail" ] || exit 1
 # spi.pullaware: an open MISO, every byte reads as GPIO19's pull says
 if [ -f "$S/spi.pullaware" ]; then
 	b=00
 	[ "$(cat "$S/pull.19" 2>/dev/null)" != 1 ] || b=ff
 	c=$(for x in $c; do printf '%s ' "$b"; done)
-	c=${c% }
 fi
 if [ -f "$S/spi.mode.$m" ]; then c=$(cat "$S/spi.mode.$m"); fi
-echo "Output Command Bytes: $c"
-if [ -f "$S/spi.fmt0x" ]; then
-	c=$(printf '%s\n' "$c" | sed 's/\([0-9a-f][0-9a-f]\)/0x\1/g' | tr a-f A-F)
-fi
-echo "Input Command Bytes: $c"
+[ ! -f "$S/spi.upper" ] || c=$(printf '%s\n' "$c" | tr a-f A-F)
+[ "$d" != rw ] || echo "$c"
 EOF2
 
 # gpioctl -c PIN FLAGS...: IN puts the pin on "input", PU and PD set the pull

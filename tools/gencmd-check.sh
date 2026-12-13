@@ -16,8 +16,9 @@
 #   board      kenv smbios.system.product is "Raspberry Pi 5 Model B"
 #   nodes      dev.rpifreq.0.throttled.raw and pmic.temperature exist, and
 #              at least one pmic.volts and pmic.amps rail
-#   identity   board.serial is 16 hex digits, board.mac six bytes, model and
-#              revision 8 hex digits, customer_otp 8 rows (values not shown)
+#   identity   board.serial is 16 hex digits, board.mac six bytes,
+#              revision 8 hex digits, customer_otp 8 rows (values not
+#              shown); the Pi 5 firmware does not answer board.model
 #   throttled  raw is a number below 2^20
 #   pmic-temp  0 to 100 degrees C; within RPISOC_GENCMD_TEMP_TOL decikelvin
 #              (default 150) of the SoC temperature when RPISOC_SOC_TEMP_OID
@@ -69,7 +70,7 @@ plan() {
 	planLine "kenv smbios.system.product   (must be $product)"
 	planLine "kldload rpifreq"
 	planLine "sysctl -N $base.throttled $base.pmic"
-	planLine "sysctl -n $base.board.{model,revision,serial,mac,customer_otp}   (format only)"
+	planLine "sysctl -n $base.board.{revision,serial,mac,customer_otp}   (format only)"
 	planLine "sysctl -n $base.throttled.raw $base.pmic.temperature $base.pmic.volts.* $base.pmic.amps.*"
 	planLine "sysctl -n dev.cpu.0.freq   ($loops times with every node)"
 	planLine "kldunload rpifreq; kldload rpifreq   ($cycles times, nodes read after each)"
@@ -125,12 +126,24 @@ railsPlausible() {
 	done <"$rpisocTmp/volts"
 }
 
+# deciKelvin OID: a temperature sysctl in tenths of a kelvin.  sysctl(8)
+# prints an "IK" one as "47.1C".
+deciKelvin() {
+	sysctl -n "$1" | awk '{
+		if (sub(/C$/, ""))
+			$0 = sprintf("%d", ($0 + 273.15) * 10 + 0.5)
+		print
+	}'
+}
+
 tempPlausible() {
-	dk=$(sysctl -n "$base.pmic.temperature") || return 1
+	dk=$(deciKelvin "$base.pmic.temperature")
+	[ -n "$dk" ] || return 1
 	logInfo "pmic temperature $dk decikelvin"
 	numGt "$dk" 2731 && numLe "$dk" 3731 || return 1
 	[ -n "$socOid" ] || return 0
-	soc=$(sysctl -n "$socOid") || return 1
+	soc=$(deciKelvin "$socOid")
+	[ -n "$soc" ] || return 1
 	logInfo "soc temperature $soc decikelvin"
 	awk -v a="$dk" -v b="$soc" -v t="$tempTol" 'BEGIN {
 		d = a - b
@@ -157,7 +170,6 @@ identityOk() {
 			return 1
 		}
 	done <<-EOF
-		model $hex8
 		revision $hex8
 		serial $hex8$hex8
 		mac ([0-9a-f]{2}:){5}[0-9a-f]{2}
@@ -191,7 +203,7 @@ if [ "$nodeCount" -ge 2 ] && [ "$rails" -ge 1 ]; then
 fi
 stepDone nodes "$nodesOk" "$nodeCount nodes, $rails rails"
 
-stepRun identity "five board strings" identityOk
+stepRun identity "four board strings" identityOk
 
 raw=$(sysctl -n "$base.throttled.raw" 2>/dev/null)
 logInfo "throttled raw=$raw"

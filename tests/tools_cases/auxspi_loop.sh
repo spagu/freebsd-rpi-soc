@@ -21,14 +21,14 @@ case_ax_pass() {
 	expectOut 'STEP echo-m3-n64 PASS mode=3 bytes=64'
 	expectOut 'STEP cycles PASS 3 unload/load cycles'
 	expectOut 'loadedHere=spigen'
-	expectCall 'spi -f .*spigen0 -m 2 -s 1000000 -C a5 -v'
+	expectCall 'spi -A -d rw -f .*spigen0 -m 2 -s 1000000 -c 1'
 	expectCall 'kldunload spigen'
 	expectClean
 }
 
-case_ax_spi_output_with_0x_prefix() {
+case_ax_spi_output_in_upper_case() {
 	axBase
-	setFlag spi.fmt0x
+	setFlag spi.upper
 	runTool auxspi-loop.sh
 	expectRc 0
 	expectResult $axName "pass=26 total=26"
@@ -48,7 +48,7 @@ case_ax_dry_run() {
 	runTool auxspi-loop.sh -n
 	expectRc 0
 	expectOut '^DRY kldload rpiauxspi'
-	expectOut '^DRY spi -f <spigen> -m 3 -s 1000000 -C "<64 bytes>" -v'
+	expectOut '^DRY echo "<64 bytes>" | spi -A -d rw -f <spigen> -m 3 -s 1000000 -c 64'
 	expectOut '^RESULT auxspi-loop pass=0 total=0 dryRun=1'
 	expect "no stub called" sh -c "[ ! -s '$STUB_STATE/calls' ]"
 }
@@ -235,7 +235,7 @@ case_ax_activity_pass() {
 	expectOut 'STEP activity-mosi PASS GPIO20'
 	expectOut 'STEP activity-cs0 PASS GPIO18'
 	expectCall 'gpiocount -s -x 50000 -f /dev/gpioc0 -t 3 -e both 21'
-	expectCall 'spi -f .*spigen0 -m 0 -s 50000 -C a5'
+	expectCall 'spi -A -d w -f .*spigen0 -m 0 -s 50000 -c 64'
 	expectClean
 }
 

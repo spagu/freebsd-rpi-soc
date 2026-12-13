@@ -1,6 +1,6 @@
 <h1 align="center">freebsd-rpi-soc</h1>
 
-<p align="center">FreeBSD kernel modules for the Broadcom SoC functions of Raspberry Pi boards that the stock system leaves without a driver: temperature sensor, power domains, clock outputs, a second SPI bus, I2C slave, power chip readings, and on the Pi 5 also CPU frequency, watchdog, random number generator and the Wi-Fi/Bluetooth power pins.</p>
+<p align="center">FreeBSD kernel modules for the Broadcom SoC functions of Raspberry Pi boards that the stock system leaves without a driver: temperature sensor, power domains, random number generator, clock outputs, a second SPI bus, I2C slave, power chip readings, and on the Pi 5 also CPU frequency, watchdog and the Wi-Fi/Bluetooth power pins.</p>
 
 <p align="center">
   <img alt="FreeBSD 15.1 arm64 and 15.2 armv7" src="https://img.shields.io/badge/FreeBSD-15.1%20arm64%20%C2%B7%2015.2%20armv7-AB2B28?style=flat-square&labelColor=1f2328&logo=freebsd&logoColor=white">
@@ -19,17 +19,17 @@ The modules load into the stock GENERIC kernel; no kernel rebuild is needed. The
 | `rpitemp` | SoC temperature | works | works | works | works | works |
 | `rpifreq` | CPU frequency, `powerd(8)` | works | stock driver | stock driver | stock driver | stock driver |
 | `rpiwdog` | watchdog, `watchdogd(8)` | works | stock driver | stock driver | stock driver | stock driver |
-| `rpirng` | hardware random numbers | works | see below | see below | see below | no driver |
+| `rpirng` | hardware random numbers | works | works | works | works | works |
 | `rpigio` | Wi-Fi and Bluetooth power pins | works | n/a | n/a | n/a | n/a |
 | `rpipower` | power domains, under-voltage flags | n/a | works, no flags | works | works | works |
 | `rpiclk` | clock output on a header pin | n/a | works | works | works | works |
-| `rpiauxspi` | second SPI bus (SPI1) | n/a | not tested | not tested | not tested | attaches, transfers not tested |
+| `rpiauxspi` | second SPI bus (SPI1) | n/a | not tested | works | not tested | attaches, transfers not tested |
 | `rpibscs` | the board as an I2C slave | n/a | loads, transfers not tested | loads, transfers not tested | loads, transfers not tested | loads, transfers not tested |
 | `rpipmic` | PMIC temperature and ADC | n/a | not tested with a PMIC bus | n/a | n/a | n/a |
 
-On the Pi 4, Zero 2 W and Pi 3 B the stock `bcm2835_rng` driver attaches, but the kernel does not use its data ([why, and a patch](docs/modules.md#the-stock-rng-driver-feeds-nothing)). `/dev/random` works without it.
+On the Pi 4, Zero 2 W and Pi 3 B the stock `bcm2835_rng` driver reads the hardware generator, but the kernel does not use its data ([why, and a patch](docs/modules.md#the-stock-rng-driver-feeds-nothing)). Loading `rpirng` turns it on.
 
-The stock PWM driver (`bcm283x_pwm`) works on the Zero 2 W after `dtoverlay=pwm`. On the Pi 4 it runs at 1.5 times the frequency asked for ([details](docs/modules.md#pwm-on-the-header-with-the-stock-driver)).
+The stock PWM driver (`bcm283x_pwm`) works on the Zero 2 W, Pi 3 B and Pi 2 B after `dtoverlay=pwm`. On the Pi 4 it runs at 1.5 times the frequency asked for ([details](docs/modules.md#pwm-on-the-header-with-the-stock-driver)).
 
 ## Install
 
@@ -52,13 +52,13 @@ Each module has a manual page (`man rpitemp`).
 | Module | Gives |
 | --- | --- |
 | `rpitemp` | `hw.rpitemp.temperature`; on the Pi 5 also `dev.cpu.0.temperature` |
-| `rpifreq` | cpufreq(4): `dev.cpu.0.freq` and its levels, 1500 to 2400 MHz. With `force_turbo=1` in `config.txt` there is one level, 2400 MHz; without it a Pi 5 stays at 1500 MHz until `rpifreq` and `powerd(8)` run. `dev.rpifreq.0.throttled.*` (under-voltage and throttling flags), `.pmic.*` (temperature, rail voltages and currents) and `.board.*` (serial number, MAC address, revision, customer OTP) are not tested on the board |
+| `rpifreq` | cpufreq(4): `dev.cpu.0.freq` and its levels, 1500 to 2400 MHz. With `force_turbo=1` in `config.txt` there is one level, 2400 MHz; without it a Pi 5 stays at 1500 MHz until `rpifreq` and `powerd(8)` run. `dev.rpifreq.0.throttled.*` (under-voltage and throttling flags), `.pmic.*` (temperature, rail voltages and currents) and `.board.*` (serial number, MAC address, revision, customer OTP) come from the firmware |
 | `rpiwdog` | watchdog(9), timeouts up to 8.59 s: run `watchdogd -t 8` |
-| `rpirng` | a random(4) source |
+| `rpirng` | a random(4) source; `hw.rpirng.mode` says whether the module or the stock driver reads the hardware. Load it from `kld_list`, not from `loader.conf` |
 | `rpigio` | gpio(4) with `WL_ON` (pin 28) and `BT_ON` (pin 29) as outputs; writes only with the loader tunable `hw.rpigio.write=1` |
 | `rpipower` | `dev.rpipower.0.domain.*`: state of the power domains; switching only with the loader tunable `hw.rpipower.allow_control=1`, and the firmware refuses most domains. `dev.rpipower.0.throttled.*`: under-voltage, frequency cap, throttling and temperature limit, now and since boot; the Pi 4 firmware does not provide them |
 | `rpiclk` | `dev.rpiclk.0.gp0` to `gp2` with `.source`, `.mash`, `.rate`, `.enable`; writes only with the loader tunable `hw.rpiclk.allow_control=1` |
-| `rpiauxspi` | spibus(4) on SPI1 and SPI2. Set the pins to `alt4` first (`sysctl dev.gpio.0.pin.21.function=alt4`, the same for 18 to 20). For `/dev/spigen*` on SPI1 run `make overlays install-overlays` and add `dtoverlay=rpi-spi1-spigen` to `config.txt`; the overlay is not tested on a board and takes the I2S pins |
+| `rpiauxspi` | spibus(4) on SPI1 and SPI2. Set the pins to `alt4` first (`sysctl dev.gpio.0.pin.21.function=alt4`, the same for 18 to 20). For `/dev/spigen*` on SPI1 run `make overlays install-overlays` and add `dtoverlay=rpi-spi1-spigen` to `config.txt`; the overlay takes the I2S pins |
 | `rpibscs` | `/dev/rpibscs0`: read what the I2C master wrote, write what it reads. Off until `hw.rpibscs.enable=1` |
 | `rpipmic` | `dev.rpipmic.0.{temperature,tempRaw,an0,an1}`, read only. Off until `hw.rpipmic.enable=1`; needs an I2C controller enabled in `config.txt` |
 
