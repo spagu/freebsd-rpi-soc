@@ -1,3 +1,5 @@
+> **This repository has moved.** The code is now in [`drivers/soc` of spagu/freebsd-rpi-drivers](https://github.com/spagu/freebsd-rpi-drivers/tree/main/drivers/soc). New work and releases happen there; this repository stays for its history.
+
 <h1 align="center">freebsd-rpi-soc</h1>
 
 <p align="center">FreeBSD kernel modules for the Broadcom SoC functions of Raspberry Pi boards that the stock system leaves without a driver: temperature sensor, power domains, random number generator, clock outputs, a second SPI bus, I2C slave, power chip readings, and on the Pi 5 also CPU frequency, watchdog and the Wi-Fi/Bluetooth power pins.</p>
